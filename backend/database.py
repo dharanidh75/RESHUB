@@ -19,7 +19,7 @@ engine = create_engine(
     connect_args={
         "connect_timeout": 10,
         "ssl": {
-            "verify_cert": False   # ← handles SSL without needing ca.pem
+            "ssl_mode": "REQUIRED"   # ← handles SSL without needing ca.pem
         }
     },
 )
