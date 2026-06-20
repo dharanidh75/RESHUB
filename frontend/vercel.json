@@ -6,5 +6,11 @@
     "env": {
       "NODE_VERSION": "20.11.0"
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
 }
