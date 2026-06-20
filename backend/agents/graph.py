@@ -341,7 +341,7 @@ def run_graph(
     folder_id:      Optional[int] = None,
     rag_context:    str           = "",
 ) -> dict:
-    """
+    """ 
     Main entry point for the chat router, integrated with user memory.
     """
     # 1. Initialize user memory
