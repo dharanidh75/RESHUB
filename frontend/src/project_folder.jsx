@@ -355,76 +355,96 @@ function ProjectFolder() {
   };
 
   const sendMessage = async () => {
-  const text = query.trim();
-  if (!text || chatLoading) return;
+    const text = query.trim();
+    if (!text || chatLoading) return;
 
-  if (textareaRef.current) {
-    textareaRef.current.style.height = "auto";
-  }
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
 
-  setMessages((p) => [...p, { role: "user", text }]);
-  setQuery("");
-  setChatLoading(true);
+    setMessages((p) => [...p, { role: "user", text }]);
+    setQuery("");
+    setChatLoading(true);
 
-  try {
-    const navKw = ["open", "go to", "navigate to", "switch to", "take me to"];
-    const msgLower = text.toLowerCase();
+    try {
+      const navKw = ["open", "go to", "navigate to", "switch to", "take me to"];
+      const msgLower = text.toLowerCase();
 
-    if (navKw.some((k) => msgLower.includes(k))) {
-      const matched = allFolders.find(
-        (f) => f.id !== parseInt(folderId) &&
-          f.name.toLowerCase() === msgLower
-            .replace(/open|go to|navigate to|switch to|take me to/gi, "").trim()
-      );
-      if (matched) {
-        const botMsg = { role: "bot", text: `📁 Navigating to **${matched.name}**...` };
-        setMessages((p) => [...p, botMsg]);
-        setTimeout(() => navigate(`/project_folder/${matched.id}`), 700);
-        setChatLoading(false);
-        return;
-      } else if (navKw.some((k) => msgLower.includes(k))) {
-        const otherFolders = allFolders.filter((f) => f.id !== parseInt(folderId));
-        if (otherFolders.length > 0) {
-          const list = otherFolders.map((f) => `• ${f.name}`).join("\n");
-          const botMsg = { role: "bot", text: `❌ No folder found with that name. Your other projects:\n\n${list}` };
+      if (navKw.some((k) => msgLower.includes(k))) {
+        const matched = allFolders.find(
+          (f) => f.id !== parseInt(folderId) &&
+            f.name.toLowerCase() === msgLower
+              .replace(/open|go to|navigate to|switch to|take me to/gi, "").trim()
+        );
+        if (matched) {
+          const botMsg = { role: "bot", text: `📁 Navigating to **${matched.name}**...` };
           setMessages((p) => [...p, botMsg]);
+          setTimeout(() => navigate(`/project_folder/${matched.id}`), 700);
           setChatLoading(false);
           return;
+        } else if (navKw.some((k) => msgLower.includes(k))) {
+          const otherFolders = allFolders.filter((f) => f.id !== parseInt(folderId));
+          if (otherFolders.length > 0) {
+            const list = otherFolders.map((f) => `• ${f.name}`).join("\n");
+            const botMsg = { role: "bot", text: `❌ No folder found with that name. Your other projects:\n\n${list}` };
+            setMessages((p) => [...p, botMsg]);
+            setChatLoading(false);
+            return;
+          }
         }
       }
-    }
 
-    const res = await api.chat(folderId, text, sessionId);
+      let started = false;
+      await api.chat(
+        folderId,
+        text,
+        sessionId,
+        (chunk) => {
+          if (!started) {
+            started = true;
+            setChatLoading(false);
+            setMessages((p) => [...p, { role: "bot", text: chunk }]);
+          } else {
+            setMessages((p) => {
+              const next = [...p];
+              const last = next[next.length - 1];
+              if (last && last.role === "bot") {
+                last.text += chunk;
+              }
+              return next;
+            });
+          }
+        },
+        (res) => {
+          setChatLoading(false);
+          setMessages((p) => {
+            const next = [...p];
+            const last = next[next.length - 1];
+            if (last && last.role === "bot") {
+              last.text = res.answer;
+              last.showCopy = true;
+              if (res.intent === "document_agent" && res.doc_pending) {
+                last.isDocConfirm = true;
+                last.folderId = res.folder_id || parseInt(folderId);
+                last.fmt = res.fmt;
+              }
+            }
+            return next;
+          });
 
-    if (res.summary_saved) {
-      api.getNotes(folderId).then(setNotes).catch(console.error);
-    }
+          if (res.summary_saved) {
+            api.getNotes(folderId).then(setNotes).catch(console.error);
+          }
+          if (res.intent === "task_agent") api.getTasks(folderId).then(setTasks).catch(console.error);
+          if (res.intent === "notes_agent") api.getNotes(folderId).then(setNotes).catch(console.error);
+        }
+      );
 
-    if (res.intent === "document_agent" && res.doc_pending) {
-      const botMsg = {
-        role: "bot",
-        text: res.answer,
-        isDocConfirm: true,
-        folderId: res.folder_id || parseInt(folderId),
-        fmt: res.fmt,
-      };
-      setMessages((p) => [...p, botMsg]);
+    } catch (err) {
+      setMessages((p) => [...p, { role: "bot", text: "⚠️ " + err.message }]);
       setChatLoading(false);
-      return;
     }
-
-    if (res.intent === "task_agent") api.getTasks(folderId).then(setTasks).catch(console.error);
-    if (res.intent === "notes_agent") api.getNotes(folderId).then(setNotes).catch(console.error);
-
-    const botMsg = { role: "bot", text: res.answer, showCopy: true };
-    setMessages((p) => [...p, botMsg]);
-
-  } catch (err) {
-    setMessages((p) => [...p, { role: "bot", text: "⚠️ " + err.message }]);
-  } finally {
-    setChatLoading(false);
-  }
-};
+  };
 
   return (
     <div className="app">

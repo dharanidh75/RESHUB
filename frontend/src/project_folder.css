@@ -306,6 +306,8 @@
   padding: 0;
   display: flex;
   flex-direction: column;
+  height: 82vh;
+  max-height: 850px;
 }
 
 .chatbot-header {

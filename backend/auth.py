@@ -1,14 +1,14 @@
+import os
+import threading
 from datetime import datetime, timedelta
-from jose import JWTError, jwt
-import bcrypt
+from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from jose import JWTError, jwt
+import bcrypt
+from cachetools import TTLCache
 from sqlalchemy.orm import Session
 from database import get_db, User
-import os
-from dotenv import load_dotenv
-from cachetools import TTLCache
-import threading
 
 load_dotenv()
 
@@ -19,41 +19,59 @@ EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 10080))
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 # ── User cache ────────────────────────────────────────────────────────────────
-# Cache only the user_id validity (True/False), NOT the ORM User object.
-# Caching ORM objects causes DetachedInstanceError when the originating
-# session closes and a new request tries to access lazy-loaded attributes.
-_user_id_cache: TTLCache = TTLCache(maxsize=500, ttl=300)
+# Cache only the user's base payload fields (id, username, email, bio) as a dict.
+# This achieves a TRUE zero-DB-hit cache for protected routes while cleanly 
+# bypassing DetachedInstanceError.
+_user_profile_cache: TTLCache = TTLCache(maxsize=500, ttl=300)
 _cache_lock = threading.Lock()
 
 
-def _get_cached_user(user_id: int, db: Session) -> User | None:
+class CachedUser:
     """
-    Always loads the User from the CURRENT db session to prevent
-    DetachedInstanceError. The cache only skips the DB hit for known-invalid ids.
+    A lightweight wrapper that acts like an object.
+    Allows dict keys to be read as attributes (e.g., user.id instead of user['id']).
+    """
+    def __init__(self, data: dict):
+        self.__dict__.update(data)
+
+
+def _get_cached_user(user_id: int, db: Session) -> User | dict | None:
+    """
+    Returns a cached dictionary representing the user if present.
+    If missing, fetches from DB, caches a clean dictionary, and returns the ORM object.
     """
     with _cache_lock:
-        known = _user_id_cache.get(user_id)
+        cached_data = _user_profile_cache.get(user_id)
 
-    # known=False means this id was confirmed non-existent within TTL
-    if known is False:
-        return None
+    if cached_data is not None:
+        if cached_data is False:
+            return None
+        return cached_data
 
-    # Always re-fetch from the active session — no ORM object is ever cached
     user = db.query(User).filter(User.id == user_id).first()
+    
     with _cache_lock:
-        _user_id_cache[user_id] = bool(user)
-    return user
-
+        if user:
+            # ── ADDED unique_id HERE ──────────────────────────────────────────
+            _user_profile_cache[user_id] = {
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "unique_id": user.unique_id,  # <-- Added this so chat.py stops crashing!
+                "bio": getattr(user, "bio", None)
+            }
+            return user
+        else:
+            _user_profile_cache[user_id] = False
+            return None
 
 def invalidate_user_cache(user_id: int):
     """Call this after any profile update so stale data isn't served."""
     with _cache_lock:
-        _user_id_cache.pop(user_id, None)
+        _user_profile_cache.pop(user_id, None)
 
 
 # ── Password hashing ──────────────────────────────────────────────────────────
-# bcrypt.gensalt() defaults to rounds=12 which takes ~250ms.
-# rounds=10 takes ~60ms and is still extremely secure for web apps.
 _BCRYPT_ROUNDS = 10
 
 
@@ -65,6 +83,9 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(plain: str, hashed: str) -> bool:
+    # Safe check: if user signed up via OAuth, hashed_pw might be empty or null
+    if not hashed:
+        return False
     return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
 
 
@@ -80,7 +101,7 @@ def create_access_token(data: dict) -> str:
 def get_current_user(
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
-) -> User:
+) -> User | CachedUser:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -94,8 +115,12 @@ def get_current_user(
     except JWTError:
         raise credentials_exception
 
-    # Cached DB lookup — eliminates the extra query on every authenticated request
     user = _get_cached_user(int(user_id), db)
     if user is None:
         raise credentials_exception
+        
+    # If it's a dict coming from the TTL cache, wrap it to safely support dot-notation attribute access
+    if isinstance(user, dict):
+        return CachedUser(user)
+        
     return user

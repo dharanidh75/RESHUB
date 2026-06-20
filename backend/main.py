@@ -1,9 +1,11 @@
 import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.sessions import SessionMiddleware
 from database import create_tables
 from routers import auth_router, folders, resources, notes, tasks, chat
 from routers import document
+from auth_service.oauth_router import router as oauth_router
 
 app = FastAPI(title="ResHub API", version="3.0.0")
 
@@ -20,6 +22,12 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+)
+
+# SessionMiddleware — required by Authlib for OAuth state storage
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=os.getenv("SECRET_KEY", "changeme"),
 )
 
 
@@ -54,25 +62,29 @@ async def startup():
             except Exception:
                 pass
 
-            # 🚀 NEW: Add session_title to chat_history
+            # 🚀 NEW: Add unique_id to users
             try:
-                conn.execute(__import__("sqlalchemy").text("ALTER TABLE chat_history ADD COLUMN session_title VARCHAR(255)"))
+                conn.execute(__import__("sqlalchemy").text("ALTER TABLE users ADD COLUMN unique_id VARCHAR(100) UNIQUE NULL"))
                 conn.commit()
-                print("✅ Migrated: chat_history.session_title added")
+                print("✅ Migrated: users.unique_id added")
             except Exception:
                 pass
+
+            # Backfill existing users with unique_ids
+            try:
+                import uuid
+                res = conn.execute(__import__("sqlalchemy").text("SELECT id FROM users WHERE unique_id IS NULL")).fetchall()
+                for row in res:
+                    uid = row[0]
+                    new_uuid = str(uuid.uuid4())
+                    conn.execute(__import__("sqlalchemy").text("UPDATE users SET unique_id = :uuid WHERE id = :id"), {"uuid": new_uuid, "id": uid})
+                conn.commit()
+                if res:
+                    print(f"✅ Backfilled {len(res)} users with unique_id")
+            except Exception as e:
+                print(f"⚠️ Error backfilling unique_ids: {e}")
     except Exception as e:
         print(f"Migration runner encountered an error: {e}")
-
-    # Verify Redis connection
-    try:
-        import redis as _redis
-        REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")
-        r = _redis.from_url(REDIS_URL)
-        r.ping()
-        print("✅ Redis connected")
-    except Exception as e:
-        print(f"⚠️  Redis not reachable: {e}")
 
     print("⏳ Loading embedding model...")
     from rag.chroma_store import _embedding_fn
@@ -92,6 +104,7 @@ async def startup():
 
 
 app.include_router(auth_router.router)
+app.include_router(oauth_router)
 app.include_router(folders.router)
 app.include_router(resources.router)
 app.include_router(notes.router)

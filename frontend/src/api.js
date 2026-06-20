@@ -78,6 +78,55 @@ async function requestBlob(path, method = "GET") {
   return res.blob();
 }
 
+async function requestStream(path, body, onChunk, onMetadata) {
+  const token = getToken();
+  const headers = {
+    "Content-Type": "application/json",
+  };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const res = await fetch(BASE + path, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+
+  if (res.status === 401) { redirectToAuth(); throw new Error("Session expired."); }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Request failed");
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop(); // save the incomplete line back to the buffer
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data: ")) continue;
+      const jsonStr = trimmed.slice(6);
+      try {
+        const data = jsonStr ? JSON.parse(jsonStr) : {};
+        if (data.type === "chunk") {
+          onChunk(data.text);
+        } else if (data.type === "metadata") {
+          onMetadata(data);
+        }
+      } catch (err) {
+        console.error("Stream parse error:", err);
+      }
+    }
+  }
+}
+
 // ── Session ID management (Principle 4) ──────────────────────────────────────
 // sessionStorage is tab-scoped and survives page refreshes within the same tab.
 // A new tab starts a fresh session (clean conversation context).
@@ -150,16 +199,16 @@ export const api = {
   deleteTask: (folderId, taskId)         => request("DELETE", `/folders/${folderId}/tasks/${taskId}`),
 
   // Chat — session_id auto-injected from sessionStorage (Principle 4)
-  chat: (folderId, message, sessionId) =>
-    request("POST", `/folders/${folderId}/chat/`, {
+  chat: (folderId, message, sessionId, onChunk, onMetadata) =>
+    requestStream(`/folders/${folderId}/chat/`, {
       message,
       session_id: sessionId || getOrCreateSessionId(`folder_${folderId}`),
-    }),
-  globalChat: (message, sessionId) =>
-    request("POST", "/chat/global/", {
+    }, onChunk, onMetadata),
+  globalChat: (message, sessionId, onChunk, onMetadata) =>
+    requestStream("/chat/global/", {
       message,
       session_id: sessionId || getOrCreateSessionId("global"),
-    }),
+    }, onChunk, onMetadata),
 
   // History — folder
   getFolderHistory:    (folderId)                                    => request("GET", `/folders/${folderId}/history/`),
@@ -183,4 +232,7 @@ export const api = {
 
   // Folder stats
   getFolderStats: (folderId) => request("GET", `/folders/${folderId}/stats/`),
+
+  // OAuth — returns full URL to redirect to for provider login
+  getOAuthUrl: (provider) => `${BASE}/auth/${provider}`,
 };

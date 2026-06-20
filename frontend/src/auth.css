@@ -1,10 +1,18 @@
+/* ═══════════════════════════════════════════════════════════════════
+   auth.css — Restored UI + Premium Apple-Style Parallax Background
+   ═══════════════════════════════════════════════════════════════════ */
+
 .auth-page {
   min-height: 100vh;
   background-color: #c8d8e4;
   display: flex;
   align-items: center;
   justify-content: center;
+  position: relative;
+  overflow: hidden;
 }
+
+/* ── Original Auth Card UI ─────────────────────────────────────────────── */
 
 .auth-card {
   background: #f2f2f2;
@@ -14,7 +22,10 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
+  position: relative;
+  z-index: 5;
+  transition: transform 0.2s ease-out;
 }
 
 .auth-title {
@@ -85,4 +96,431 @@
   color: #2b6777;
   cursor: pointer;
   font-weight: bold;
+}
+
+/* ── OAuth Divider ─────────────────────────────────────────────────────── */
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #ccc;
+}
+
+.auth-divider span {
+  font-size: 12px;
+  color: #999;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+/* ── OAuth Buttons ─────────────────────────────────────────────────────── */
+
+.auth-oauth-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 44px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid #ddd;
+  transition: background-color 0.2s, box-shadow 0.2s;
+}
+
+.auth-oauth-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.auth-oauth-google {
+  background: #fff;
+  color: #444;
+}
+
+.auth-oauth-google:hover {
+  background: #f7f7f7;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+.auth-oauth-github {
+  background: #24292f;
+  color: #fff;
+  border-color: #24292f;
+}
+
+.auth-oauth-github:hover {
+  background: #32383f;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+.auth-oauth-github .auth-oauth-icon {
+  color: #fff;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════
+   Premium Network Background Animation (Parallax & Skeuomorphic)
+   ═══════════════════════════════════════════════════════════════════ */
+
+.auth-network-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.network-path-premium {
+  stroke-width: 3px;
+  fill: none;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.8));
+  transition: d 0.1s ease-out;
+  /* Smooth transition when resizing/moving */
+}
+
+.network-node-premium {
+  position: absolute;
+  pointer-events: auto;
+  /* allow hover */
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  transition: transform 0.2s ease-out;
+  /* Parallax smoothing */
+}
+
+/* Hover effect for nodes */
+.network-node-premium:hover {
+  z-index: 10;
+}
+
+.network-node-premium:hover .premium-icon-card,
+.network-node-premium:hover .premium-folder,
+.network-node-premium:hover .premium-document,
+.network-node-premium:hover .premium-sticky {
+  transform: scale(1.1);
+  box-shadow: 0 16px 30px rgba(0, 0, 0, 0.15);
+}
+
+/* ── Custom SVG/CSS Premium Shapes ─────────────────────────────────────── */
+
+/* 1. To-do List Card */
+.premium-icon-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  width: 100px;
+  transform: rotate(-4deg);
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.todo-header {
+  font-size: 11px;
+  font-weight: bold;
+  color: #333;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #eee;
+  padding-bottom: 4px;
+}
+
+.todo-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.todo-check {
+  font-size: 10px;
+  color: #fff;
+  background: #52ab98;
+  border-radius: 4px;
+  width: 14px;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.todo-box {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid #ccc;
+  border-radius: 4px;
+}
+
+.todo-line {
+  height: 6px;
+  background: #e0e0e0;
+  border-radius: 3px;
+  flex: 1;
+}
+
+.todo-line.short {
+  flex: 0.6;
+}
+
+/* 2. Premium Folder */
+.premium-folder {
+  width: 70px;
+  height: 55px;
+  position: relative;
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.folder-back {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--folder-color);
+  border-radius: 6px 6px 4px 4px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
+}
+
+.folder-back::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 0;
+  width: 35%;
+  height: 12px;
+  background: var(--folder-color);
+  border-radius: 6px 6px 0 0;
+  filter: brightness(0.9);
+}
+
+.folder-front {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 80%;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.15), transparent);
+  background-color: var(--folder-color);
+  border-radius: 4px;
+  box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: bottom;
+  transform: perspective(200px) rotateX(10deg);
+}
+
+.folder-badge {
+  background: #fff;
+  color: var(--folder-color);
+  font-size: 10px;
+  font-weight: bold;
+  padding: 2px 6px;
+  border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+}
+
+/* 3. Premium Document */
+.premium-document {
+  width: 55px;
+  height: 70px;
+  background: #fff;
+  border-radius: 4px 16px 4px 4px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 16px;
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  transform: rotate(5deg);
+}
+
+.doc-fold {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 16px;
+  height: 16px;
+  background: linear-gradient(225deg, transparent 50%, #e0e0e0 50%);
+  border-radius: 0 0 0 4px;
+  box-shadow: -2px 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.doc-badge {
+  color: #fff;
+  font-size: 10px;
+  font-weight: bold;
+  padding: 3px 8px;
+  border-radius: 4px;
+  margin-bottom: 10px;
+}
+
+.doc-lines {
+  width: 70%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.doc-line {
+  height: 4px;
+  background: #e0e0e0;
+  border-radius: 2px;
+}
+
+.doc-line.short {
+  width: 60%;
+}
+
+/* 4. Premium Sticky Note */
+.premium-sticky {
+  width: 60px;
+  height: 60px;
+  background: #ffeb3b;
+  box-shadow: 2px 4px 10px rgba(0, 0, 0, 0.1), inset -2px -2px 10px rgba(0, 0, 0, 0.05);
+  transform: rotate(-8deg);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  border-bottom-right-radius: 12px;
+}
+
+.premium-sticky::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  background: linear-gradient(135deg, transparent 50%, rgba(0, 0, 0, 0.05) 50%);
+}
+
+.sticky-line {
+  height: 4px;
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 2px;
+}
+
+.sticky-line.short {
+  width: 50%;
+}
+
+
+/* ── Interactive Chatbot Helper Bottom-Left ────────────────────────────── */
+
+.chatbot-helper-premium {
+  position: fixed;
+  bottom: 20px;
+  left: 90px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 100;
+  animation: helper-float 2s ease-in-out infinite alternate;
+}
+
+@keyframes helper-float {
+  from {
+    transform: translateY(-10px);
+  }
+
+  to {
+    transform: translateY(10px);
+  }
+}
+
+.cloud-bubble {
+  position: absolute;
+  top: -65px;
+  background: #fff;
+  color: #2b6777;
+  padding: 12px 18px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: bold;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  border: 2px solid #2b6777;
+  white-space: nowrap;
+  animation: pop-in 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.cloud-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: 10px;
+  height: 10px;
+  background: #fff;
+  border-bottom: 2px solid #2b6777;
+  border-right: 2px solid #2b6777;
+}
+
+@keyframes pop-in {
+  from {
+    transform: scale(0.8) translateY(10px);
+    opacity: 0;
+  }
+
+  to {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+/* Eye blinking animation */
+@keyframes blink {
+
+  0%,
+  96% {
+    transform: scaleY(1);
+  }
+
+  98% {
+    transform: scaleY(0.1);
+  }
+
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+.eye-blink {
+  animation: blink 4s infinite;
+}
+
+/* Antenna glow */
+@keyframes pulse-glow {
+  0% {
+    fill: #52ab98;
+    filter: drop-shadow(0 0 2px #52ab98);
+  }
+
+  50% {
+    fill: #a6c8df;
+    filter: drop-shadow(0 0 8px #a6c8df);
+  }
+
+  100% {
+    fill: #52ab98;
+    filter: drop-shadow(0 0 2px #52ab98);
+  }
+}
+
+.antenna-glow {
+  animation: pulse-glow 2s infinite;
 }

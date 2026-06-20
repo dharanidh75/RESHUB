@@ -2,16 +2,17 @@
 ResHub — routers/chat.py
 ========================
 All LLM chat is now routed through the LangGraph agent (agents/graph.py).
-- Session IDs generated here, persisted in Redis via the graph.
-- RAG context retrieved before the graph call when inside a folder.
-- Pending state, tool execution, web-search fallback all handled by the graph.
+- Chat results are streamed back to the client character-by-character.
 """
 
 import uuid
 import re
+import json
+import asyncio
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -84,9 +85,9 @@ def folder_chat(
 
     result = run_graph(
         user_message=body.message,
-        session_id=session_id,
+        user_unique_id=user.unique_id,
+        username=user.username,
         db=db,
-        user_id=user.id,
         folder_id=folder_id,
         rag_context=rag_context,
     )
@@ -97,24 +98,34 @@ def folder_chat(
 
     _save_history(db, user.id, folder_id, session_id, body.message, answer, intent, sources)
 
-    # If the graph executed navigate_folder, bubble up the navigation payload
-    agent_result = result.get("agent_result") or {}
-    if isinstance(agent_result, dict) and agent_result.get("intent") == "navigate_folder":
-        return {
-            "answer":     answer,
-            "intent":     "navigate_folder",
-            "folder_id":  agent_result["folder_id"],
-            "folder_name": agent_result["folder_name"],
+    async def event_generator():
+        words = re.findall(r'\S+\s*', answer) or [answer]
+        for word in words:
+            yield f"data: {json.dumps({'type': 'chunk', 'text': word})}\n\n"
+            await asyncio.sleep(0.04)
+
+        # Bubble up metadata + navigation info if necessary
+        agent_result = result.get("agent_result") or {}
+        nav_info = {}
+        if isinstance(agent_result, dict) and agent_result.get("intent") == "navigate_folder":
+            nav_info = {
+                "intent": "navigate_folder",
+                "folder_id": agent_result["folder_id"],
+                "folder_name": agent_result["folder_name"]
+            }
+
+        metadata = {
+            "type": "metadata",
+            "answer": answer,
+            "intent": nav_info.get("intent", intent),
+            "folder_id": nav_info.get("folder_id"),
+            "folder_name": nav_info.get("folder_name"),
             "session_id": session_id,
             "sources_used": sources,
         }
+        yield f"data: {json.dumps(metadata)}\n\n"
 
-    return {
-        "answer":      answer,
-        "intent":      intent,
-        "session_id":  session_id,
-        "sources_used": sources,
-    }
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
 # ─────────────────────────────────────────────
@@ -131,9 +142,9 @@ def global_chat(
 
     result = run_graph(
         user_message=body.message,
-        session_id=session_id,
+        user_unique_id=user.unique_id,
+        username=user.username,
         db=db,
-        user_id=user.id,
         folder_id=None,
         rag_context="",
     )
@@ -143,19 +154,30 @@ def global_chat(
 
     _save_history(db, user.id, None, session_id, body.message, answer, intent, 0)
 
-    # Bubble up navigation payload when the graph resolves navigate_folder
-    agent_result = result.get("agent_result")
-    if isinstance(agent_result, dict) and agent_result.get("intent") == "navigate_folder":
-        return {
-            "answer":      answer,
-            "intent":      "navigate_folder",
-            "folder_id":   agent_result["folder_id"],
-            "folder_name": agent_result["folder_name"],
-            "session_id":  session_id,
-        }
+    async def event_generator():
+        words = re.findall(r'\S+\s*', answer) or [answer]
+        for word in words:
+            yield f"data: {json.dumps({'type': 'chunk', 'text': word})}\n\n"
+            await asyncio.sleep(0.04)
 
-    return {
-        "answer":     answer,
-        "intent":     intent,
-        "session_id": session_id,
-    }
+        # Bubble up navigation payload when the graph resolves navigate_folder
+        agent_result = result.get("agent_result") or {}
+        nav_info = {}
+        if isinstance(agent_result, dict) and agent_result.get("intent") == "navigate_folder":
+            nav_info = {
+                "intent": "navigate_folder",
+                "folder_id": agent_result["folder_id"],
+                "folder_name": agent_result["folder_name"]
+            }
+
+        metadata = {
+            "type": "metadata",
+            "answer": answer,
+            "intent": nav_info.get("intent", intent),
+            "folder_id": nav_info.get("folder_id"),
+            "folder_name": nav_info.get("folder_name"),
+            "session_id": session_id,
+        }
+        yield f"data: {json.dumps(metadata)}\n\n"
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")

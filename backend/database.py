@@ -34,6 +34,7 @@ class User(Base):
     username   = Column(String(100), unique=True, nullable=False)
     email      = Column(String(150), unique=True, nullable=False)
     hashed_pw  = Column(String(255), nullable=False)
+    unique_id  = Column(String(100), unique=True, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     folders    = relationship("Folder", back_populates="owner", cascade="all, delete")
 

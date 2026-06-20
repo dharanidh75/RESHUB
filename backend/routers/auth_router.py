@@ -1,3 +1,4 @@
+import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -32,11 +33,12 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
         username=body.username,
         email=body.email,
         hashed_pw=hash_password(body.password),
+        unique_id=str(uuid.uuid4()),
     )
     db.add(user)
     db.commit()
     db.refresh(user)
-    return {"message": "User created", "user_id": user.id}
+    return {"message": "User created", "user_id": user.id, "unique_id": user.unique_id}
 
 
 @router.post("/login", response_model=TokenResponse)

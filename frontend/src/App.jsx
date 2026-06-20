@@ -77,6 +77,8 @@ function App() {
     <Routes>
       {/* Protects the /auth page so logged in users don't accidentally see it again */}
       <Route path="/auth" element={<PublicRoute><Auth /></PublicRoute>} />
+      {/* OAuth callback — Auth component reads token from query params and redirects */}
+      <Route path="/auth/callback" element={<Auth />} />
       
       {/* Protected Workspace Layouts */}
       <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
@@ -302,36 +304,54 @@ function HomeChatbot({ folders, setFolders, showToast }) {
         return;
       }
 
-      const res = await api.globalChat(text);
+      let started = false;
+      await api.globalChat(
+        text,
+        null,
+        (chunk) => {
+          if (!started) {
+            started = true;
+            setChatLoading(false);
+            setMessages((p) => [...p, { role: "bot", text: chunk }]);
+          } else {
+            setMessages((p) => {
+              const next = [...p];
+              const last = next[next.length - 1];
+              if (last && last.role === "bot") {
+                last.text += chunk;
+              }
+              return next;
+            });
+          }
+        },
+        (res) => {
+          setChatLoading(false);
+          setMessages((p) => {
+            const next = [...p];
+            const last = next[next.length - 1];
+            if (last && last.role === "bot") {
+              last.text = res.answer;
+              if (res.intent === "document_agent" && res.doc_pending) {
+                last.isDocConfirm = true;
+                last.folderId = res.folder_id;
+                last.fmt = res.fmt;
+              }
+            }
+            return next;
+          });
 
-      if (res.intent === "navigate_folder" && res.folder_id) {
-        setMessages((p) => [...p, { role: "bot", text: res.answer }]);
-        setTimeout(() => navigate(`/project_folder/${res.folder_id}`), 800);
-        setChatLoading(false);
-        return;
-      }
-
-      if (res.intent === "document_agent" && res.doc_pending) {
-        const fmtMsg = {
-          role: "bot",
-          text: res.answer,
-          isDocConfirm: true,
-          folderId: res.folder_id,
-          fmt: res.fmt,
-        };
-        setMessages((p) => [...p, fmtMsg]);
-        setChatLoading(false);
-        return;
-      }
-
-      if (res.intent === "folder_agent" || res.intent === "tool_call") {
-        api.getFolders().then(setFolders).catch(() => {});
-      }
-
-      setMessages((p) => [...p, { role: "bot", text: res.answer }]);
+          if (res.intent === "navigate_folder" && res.folder_id) {
+            setTimeout(() => navigate(`/project_folder/${res.folder_id}`), 800);
+          }
+          if (res.intent === "folder_agent" || res.intent === "tool_call") {
+            api.getFolders().then(setFolders).catch(() => {});
+          }
+        }
+      );
     } catch (err) {
       setMessages((p) => [...p, { role: "bot", text: "⚠️ " + err.message }]);
-    } finally { setChatLoading(false); }
+      setChatLoading(false);
+    }
   };
 
   const handleDocDownload = async (folderId, fmt) => {

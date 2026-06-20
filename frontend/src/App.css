@@ -79,7 +79,8 @@
   border-radius: 15px;
   display: flex;
   flex-direction: column;
-  min-height: 500px;
+  height: 82vh;
+  max-height: 850px;
 }
 
 /* ── Chat internals ───────────────────────────────────────────────────────── */
