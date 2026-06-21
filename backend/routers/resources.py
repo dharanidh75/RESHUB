@@ -6,17 +6,18 @@ from sqlalchemy.orm import Session
 from database import get_db, Resource, Folder, SessionLocal
 from auth import get_current_user, User
 import magic, hashlib
-from redis import Redis
-from rq import Queue
 
+USE_RQ = False
+q = None
 try:
+    from redis import Redis
+    from rq import Queue
     redis_conn = Redis(host='localhost', port=6379, db=0, socket_timeout=1)
     redis_conn.ping()
     q = Queue(connection=redis_conn)
     USE_RQ = True
 except Exception:
-    USE_RQ = False
-    print("⚠️ Redis not running. Falling back to in-memory BackgroundTasks for document indexing.")
+    print("⚠️ Redis/RQ not available. Falling back to in-memory BackgroundTasks for document indexing.")
 
 router = APIRouter(prefix="/folders/{folder_id}/resources", tags=["resources"])
 
