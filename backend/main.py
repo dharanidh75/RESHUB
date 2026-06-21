@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from database import create_tables
-from routers import auth_router, folders, resources, notes, tasks, chat
+from routers import auth_router, folders, resources, notes, tasks, chat, history
 from routers import document
 from auth_service.oauth_router import router as oauth_router
 
@@ -86,10 +86,7 @@ async def startup():
     except Exception as e:
         print(f"Migration runner encountered an error: {e}")
 
-    print("⏳ Loading embedding model...")
-    from rag.chroma_store import _embedding_fn
-    _embedding_fn(["warmup"])
-    print("✅ Embedding model ready")
+
 
     print("⏳ Connecting ChromaDB...")
     from rag.chroma_store import _get_client
@@ -110,6 +107,7 @@ app.include_router(resources.router)
 app.include_router(notes.router)
 app.include_router(tasks.router)
 app.include_router(chat.router)
+app.include_router(history.router)
 app.include_router(document.router)
 
 

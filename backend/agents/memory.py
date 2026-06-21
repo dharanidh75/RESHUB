@@ -13,7 +13,6 @@ from dotenv import load_dotenv
 from groq import Groq
 from rank_bm25 import BM25Okapi
 import chromadb
-from sentence_transformers import SentenceTransformer
 from agents.prompts import MEMORY_DISTILL_PROMPT
 
 load_dotenv()
@@ -32,6 +31,7 @@ _embedder = None
 def get_embedder():
     global _embedder
     if _embedder is None:
+        from sentence_transformers import SentenceTransformer
         _embedder = SentenceTransformer("all-MiniLM-L6-v2")
     return _embedder
 
@@ -121,7 +121,6 @@ class UserMemory:
         summary = self.distill(buf)
         self.append_soul(summary, turn_range)
         self.sync_vector_store()
-        self.save_buffer([])
         print(f"[Memory] Soul file updated ✓")
 
     def detect_topic_drift(self, buf: list, new_message: str, threshold: float = 0.25) -> bool:

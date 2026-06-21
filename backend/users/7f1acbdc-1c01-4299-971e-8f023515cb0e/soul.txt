@@ -24,3 +24,43 @@
 - Conversation primarily focused on user's identity
 - User interacted with the assistant but didn't provide any substantial information
 
+[Turns drift-2]
+- User's name is Dharani
+- User has a story about a cat and a dog, with characters named Whiskers, Duke, and Skye
+- User's pets are not explicitly mentioned, but the story features a cat, dog, and bird as main characters
+- No technical details or projects are mentioned in the conversation
+- User's interests or hobbies are not explicitly stated, but they seem to enjoy storytelling and animal-themed conversations
+- No specific tools, OS, or tech stack are mentioned in the conversation
+
+[Turns scheduled-5]
+- User's name is Dharani
+- Dharani is working on a project related to freight costs and vessel booking
+- Project guide's name is Dhines Kumar, who works at Global Metcorp Ltd
+- Dharani is exploring the use of NLP for extracting key details from freight contracts and invoices
+- Dharani is also developing predictive models for forecasting freight costs
+- No information about tech stack, OS, pets, or personal interests was shared in the conversation
+
+[Turns scheduled-5]
+- No explicit or inferred facts can be extracted from the conversation
+- No projects or tech stack are mentioned
+- No personal details, pets, or interests are shared
+- No operating system, tools, or preferences are discussed
+- The conversation consists only of greetings and generic responses
+- No meaningful information can be logged from this conversation
+
+[Turns drift-3]
+- User's name is Dharani
+- Assistant's name is ResHub AI
+- ResHub AI is a research workspace assistant
+- No specific job, projects, tools, OS, preferences, pets, or interests mentioned
+- No tech stack or personal events discussed
+- Conversation is introductory and does not reveal detailed information about Dharani or ResHub AI's capabilities
+
+[Turns drift-3]
+- User is interested in the RAG pipeline, a natural language processing framework
+- The RAG pipeline consists of three main components: retriever, processor/reader, and generator
+- User did not mention any specific job, projects, tools, OS, preferences, pets, or interests
+- No tech stack is mentioned except for the RAG pipeline
+- No personal events or hobbies are discussed
+- The conversation is focused solely on explaining the RAG pipeline and its components
+

@@ -35,7 +35,7 @@
   background: #f2f2f2;
   color: #1a4f5c;
   font-weight: bold;
-  box-shadow: 0 -2px 6px rgba(0,0,0,0.06);
+  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.06);
 }
 
 .tab-btn:hover:not(.active) {
@@ -59,23 +59,43 @@
   margin-bottom: 16px;
 }
 
-.upload-btn {
-  padding: 6px 14px;
+.modern-pill-btn {
+  padding: 8px 18px;
   border: none;
-  background-color: #2b6777;
-  color: #f2f2f2;
-  border-radius: 6px;
-  cursor: pointer;
+  border-radius: 20px;
   font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
-.upload-btn:hover:not(:disabled) {
-  background-color: #1f4f5c;
+.modern-pill-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
-.upload-btn:disabled {
+.modern-pill-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.modern-pill-btn.upload {
+  background: #2b6777;
+  color: #fff;
+}
+
+.modern-pill-btn.pdf {
+  background: #3b8a9f;
+  color: #fff;
+}
+
+.modern-pill-btn.docx {
+  background: #509db0;
+  color: #fff;
 }
 
 .resource-list {
@@ -303,11 +323,12 @@
   background-color: #f2f2f2;
   position: relative;
   border-radius: 15px;
+  border: 2px solid #2b6777;
   padding: 0;
   display: flex;
   flex-direction: column;
-  height: 82vh;
-  max-height: 850px;
+  height: calc(100vh - 96px);
+  box-sizing: border-box;
 }
 
 .chatbot-header {
@@ -508,17 +529,39 @@
   align-items: center;
   padding: 0 30px;
   gap: 16px;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 56px;
 }
 
 .title {
   color: #fff;
   font-family: Arial, Helvetica, sans-serif;
   font-size: 30px;
+  margin: 0;
 }
 
-.profile_logo {
-  height: 70px;
-  width: 70px;
+.profile_logo_wrapper {
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  transition: transform 0.2s ease, background 0.2s ease;
+  cursor: pointer;
+}
+
+.profile_logo_wrapper:hover {
+  transform: scale(1.05);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.profile_svg {
+  width: 22px;
+  height: 22px;
 }
 
 /* ── Chatbot topbar ───────────────────────────────────────────────────────── */
@@ -552,69 +595,143 @@
 
 /* ── History sidebar ──────────────────────────────────────────────────────── */
 .history-sidebar {
-  width: 190px;
+  width: 220px;
   flex-shrink: 0;
-  border-right: 1px solid #ddd;
-  background: #f8fbfc;
+  border-right: 1px solid #e2e8f0;
+  background: linear-gradient(180deg, #f0f5f8 0%, #f8fbfc 100%);
   display: flex;
   flex-direction: column;
-  padding: 10px 8px;
+  padding: 12px 10px;
   overflow-y: auto;
-  gap: 4px;
+  gap: 6px;
+}
+
+.history-new-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #2b6777 0%, #3d8a9e 100%);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-bottom: 6px;
+  box-shadow: 0 2px 8px rgba(43, 103, 119, 0.25);
+}
+
+.history-new-btn:hover {
+  background: linear-gradient(135deg, #1a4a56 0%, #2b6777 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(43, 103, 119, 0.35);
+}
+
+.history-new-btn:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 4px rgba(43, 103, 119, 0.2);
 }
 
 .history-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: #6b8fa3;
+  font-size: 10px;
+  font-weight: 700;
+  color: #8ba8b5;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  margin: 0 0 6px 4px;
+  letter-spacing: 0.1em;
+  margin: 4px 0 4px 4px;
 }
 
 .history-empty {
   font-size: 12px;
   color: #aaa;
-  padding: 4px;
+  padding: 8px 4px;
+  text-align: center;
 }
 
-.history-item {
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.history-card {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 7px 8px;
-  border-radius: 8px;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
   cursor: pointer;
-  gap: 6px;
-  transition: background 0.15s;
+  background: #fff;
+  border: 1px solid #e8eef2;
+  transition: all 0.15s ease;
+  position: relative;
 }
 
-.history-item:hover {
-  background: #e0ecf1;
+.history-card:hover {
+  background: #e8f1f5;
+  border-color: #c5d8e0;
+  transform: translateX(2px);
 }
 
-.history-item-text {
+.history-card.active {
+  background: #ddeef4;
+  border-color: #2b6777;
+  box-shadow: 0 0 0 1px rgba(43, 103, 119, 0.15);
+}
+
+.history-card-icon {
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.history-card-title {
   font-size: 12px;
-  color: #2b6777;
+  color: #2c3e50;
   flex: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 500;
+  line-height: 1.3;
 }
 
-.history-delete-btn {
+.history-card-delete {
   background: none;
   border: none;
-  color: #c0392b;
+  color: #b0b8c0;
   cursor: pointer;
-  font-size: 11px;
-  padding: 1px 4px;
-  border-radius: 4px;
+  padding: 3px;
+  border-radius: 5px;
   flex-shrink: 0;
+  opacity: 0;
+  transition: all 0.15s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.history-delete-btn:hover {
+.history-card:hover .history-card-delete {
+  opacity: 1;
+}
+
+.history-card-delete:hover {
   background: #fdecea;
+  color: #c0392b;
+}
+
+.history-card.deleting {
+  opacity: 0.5;
+  pointer-events: none;
+  transform: scale(0.97);
+}
+
+.history-card.deleting .history-card-delete {
+  opacity: 1;
 }
 
 /* ── File manager grid ────────────────────────────────────────────────────── */
@@ -632,14 +749,14 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border: 1.5px solid rgba(0,0,0,0.06);
+  border: 1.5px solid rgba(0, 0, 0, 0.06);
   transition: transform 0.15s, box-shadow 0.15s;
   position: relative;
 }
 
 .file-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
 }
 
 .file-card.deleting {
@@ -728,9 +845,19 @@
 }
 
 /* ── Task markdown ────────────────────────────────────────────────────────── */
-.task-md p { margin: 0; font-size: 14px; }
-.task-md strong { font-weight: 600; }
-.task-md em { font-style: italic; }
+.task-md p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.task-md strong {
+  font-weight: 600;
+}
+
+.task-md em {
+  font-style: italic;
+}
+
 .task-md code {
   background: #e8f0f4;
   padding: 1px 5px;
@@ -748,7 +875,7 @@
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.45);
+  background: rgba(0, 0, 0, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -760,7 +887,7 @@
   border-radius: 16px;
   width: 380px;
   max-width: 92vw;
-  box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
   overflow: hidden;
   position: fixed;
   top: 50%;
@@ -906,10 +1033,7 @@
   opacity: 0.6;
 }
 
-.history-newchat {
-  display: flex;
-  gap: 100px;
-}
+
 /* ── Resource header actions ──────────────────────────────────────────────── */
 .resource-header-actions {
   display: flex;
@@ -959,8 +1083,8 @@
 }
 
 .file-card-action-btn {
-  background: rgba(255,255,255,0.85);
-  border: 1px solid rgba(0,0,0,0.1);
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(0, 0, 0, 0.1);
   border-radius: 5px;
   padding: 2px 6px;
   font-size: 11px;
@@ -996,7 +1120,7 @@
   position: absolute;
   inset: 0;
   border-radius: 12px;
-  background: rgba(255,255,255,0.6);
+  background: rgba(255, 255, 255, 0.6);
   display: flex;
   align-items: center;
   justify-content: center;

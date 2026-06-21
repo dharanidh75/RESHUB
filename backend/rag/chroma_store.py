@@ -5,9 +5,23 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-_embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
-    model_name="all-MiniLM-L6-v2"
-)
+_embedding_fn = None
+
+def get_embedding_fn():
+    global _embedding_fn
+    if _embedding_fn is None:
+        from chromadb import Documents, EmbeddingFunction, Embeddings
+        class FastEmbedFunction(EmbeddingFunction):
+            def __init__(self, model_name="sentence-transformers/all-MiniLM-L6-v2"):
+                from fastembed import TextEmbedding
+                self.model = TextEmbedding(model_name=model_name)
+            
+            def __call__(self, input: Documents) -> Embeddings:
+                embeddings = list(self.model.embed(input))
+                return [list(e) for e in embeddings]
+                
+        _embedding_fn = FastEmbedFunction()
+    return _embedding_fn
 
 _client = None
 
@@ -47,7 +61,7 @@ def get_collection(folder_id: int):
     try:
         return _get_client().get_or_create_collection(
             name=name,
-            embedding_function=_embedding_fn,
+            embedding_function=get_embedding_fn(),
         )
     except Exception as e:
         print(f"[ChromaDB] get_or_create with embedding_fn failed ({e}), retrying without it")
@@ -74,7 +88,7 @@ def query_documents(folder_id: int, query: str, n_results: int = 5) -> list[str]
         print(f"[ChromaDB] folder_{folder_id} has {count} docs, querying: '{query[:60]}'")
         if count == 0:
             return []
-        query_embedding = _embedding_fn([query])[0]
+        query_embedding = get_embedding_fn()([query])[0]
         results = collection.query(
             query_embeddings=[query_embedding],
             n_results=min(n_results, count),

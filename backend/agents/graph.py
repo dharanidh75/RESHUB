@@ -350,7 +350,8 @@ def run_graph(
 
     # 2. Topic drift check
     if memory.detect_topic_drift(buffer, user_message, threshold=0.25):
-        memory.run_distillation(buffer, f"drift-{len(buffer)//2}", reason="topic-drift")
+        import threading
+        threading.Thread(target=memory.run_distillation, args=(list(buffer), f"drift-{len(buffer)//2}", "topic-drift")).start()
         buffer = []
 
     # 3. Hybrid retrieve context from soul.txt
@@ -381,21 +382,60 @@ def run_graph(
     }
 
     final = agent_graph.invoke(initial)
-    reply = final["final_answer"]
+    intent = final["intent"]
 
-    # 5. Append to buffer & save
-    buffer.append({"role": "user", "content": user_message})
-    buffer.append({"role": "assistant", "content": reply})
-    memory.save_buffer(buffer)
+    async def stream_generator():
+        if intent in ["rag", "greeting", "pending"] and not final.get("agent_result"):
+            from agents.prompts import SYSTEM_PROMPT, CHAT_SYSTEM_PROMPT_TEMPLATE
+            chat_sys = CHAT_SYSTEM_PROMPT_TEMPLATE.format(USER_ID=username)
+            build = [{"role": "system", "content": f"{SYSTEM_PROMPT}\n\n{chat_sys}"}]
+            if memory_context:
+                build.append({"role": "system", "content": f"[What you know about {username}]\n{memory_context}"})
+            if rag_context:
+                build.append({"role": "system", "content": f"[Retrieved resource context]:\n{rag_context}"})
+            for turn in history:
+                build.append(turn)
 
-    # 6. Scheduled distillation
-    DISTILL_EVERY = 5
-    if len(buffer) >= DISTILL_EVERY * 2:
-        memory.run_distillation(buffer, f"scheduled-{len(buffer)//2}", reason="scheduled")
+            from groq import AsyncGroq
+            import os
+            async_client = AsyncGroq(api_key=os.getenv("GROQ_API_KEY"))
+
+            stream = await async_client.chat.completions.create(
+                model=MODEL,
+                messages=build,
+                stream=True,
+                max_tokens=1024
+            )
+            reply_acc = ""
+            async for chunk in stream:
+                token = chunk.choices[0].delta.content or ""
+                if token:
+                    reply_acc += token
+                    yield token
+        else:
+            # Pre-generated answer from tool or search
+            reply_acc = final["final_answer"]
+            import re
+            words = re.findall(r'\S+\s*', reply_acc) or [reply_acc]
+            for w in words:
+                yield w
+
+        # 5. Append to buffer & save
+        buffer.append({"role": "user", "content": user_message})
+        buffer.append({"role": "assistant", "content": reply_acc})
+        memory.save_buffer(buffer)
+
+        # 6. Scheduled distillation
+        DISTILL_EVERY = 5
+        if len(buffer) >= DISTILL_EVERY * 2:
+            import threading
+            threading.Thread(target=memory.run_distillation, args=(list(buffer), f"scheduled-{len(buffer)//2}", "scheduled")).start()
+            memory.save_buffer([])
 
     return {
-        "final_answer": final["final_answer"],
-        "intent":       final["intent"],
+        "stream":       stream_generator(),
+        "final_answer": final["final_answer"], # fallback
+        "intent":       intent,
         "context_docs": final.get("context_docs", []),
         "agent_result": final.get("agent_result"),
     }

@@ -14,7 +14,8 @@ load_dotenv()
 
 # Groq Client & Model Config
 _groq = Groq(api_key=os.getenv("GROQ_API_KEY"))
-MODEL = "llama-3.3-70b-versatile"
+# Fast intent router so that true streaming starts instantly
+MODEL = "llama-3.1-8b-instant"
 
 # ─── TOOL DEFINITIONS ──────────────────────────────────────────
 

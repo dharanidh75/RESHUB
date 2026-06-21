@@ -96,13 +96,14 @@ def folder_chat(
     intent  = result["intent"]
     sources = len(chunks)
 
-    _save_history(db, user.id, folder_id, session_id, body.message, answer, intent, sources)
-
     async def event_generator():
-        words = re.findall(r'\S+\s*', answer) or [answer]
-        for word in words:
-            yield f"data: {json.dumps({'type': 'chunk', 'text': word})}\n\n"
-            await asyncio.sleep(0.04)
+        answer_acc = ""
+        async for token in result["stream"]:
+            answer_acc += token
+            yield f"data: {json.dumps({'type': 'chunk', 'text': token})}\n\n"
+            await asyncio.sleep(0.005) # tiny yield for async event loop
+
+        _save_history(db, user.id, folder_id, session_id, body.message, answer_acc, intent, sources)
 
         # Bubble up metadata + navigation info if necessary
         agent_result = result.get("agent_result") or {}
@@ -116,7 +117,7 @@ def folder_chat(
 
         metadata = {
             "type": "metadata",
-            "answer": answer,
+            "answer": answer_acc,
             "intent": nav_info.get("intent", intent),
             "folder_id": nav_info.get("folder_id"),
             "folder_name": nav_info.get("folder_name"),
@@ -152,13 +153,14 @@ def global_chat(
     answer = result["final_answer"]
     intent = result["intent"]
 
-    _save_history(db, user.id, None, session_id, body.message, answer, intent, 0)
-
     async def event_generator():
-        words = re.findall(r'\S+\s*', answer) or [answer]
-        for word in words:
-            yield f"data: {json.dumps({'type': 'chunk', 'text': word})}\n\n"
-            await asyncio.sleep(0.04)
+        answer_acc = ""
+        async for token in result["stream"]:
+            answer_acc += token
+            yield f"data: {json.dumps({'type': 'chunk', 'text': token})}\n\n"
+            await asyncio.sleep(0.005)
+
+        _save_history(db, user.id, None, session_id, body.message, answer_acc, intent, 0)
 
         # Bubble up navigation payload when the graph resolves navigate_folder
         agent_result = result.get("agent_result") or {}
@@ -172,7 +174,7 @@ def global_chat(
 
         metadata = {
             "type": "metadata",
-            "answer": answer,
+            "answer": answer_acc,
             "intent": nav_info.get("intent", intent),
             "folder_id": nav_info.get("folder_id"),
             "folder_name": nav_info.get("folder_name"),

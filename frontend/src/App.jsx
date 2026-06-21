@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { Route, Routes, Link, useNavigate, Navigate } from "react-router-dom";
 import Profile from "./profile";
 import ProjectFolder from "./project_folder";
@@ -7,6 +8,7 @@ import Auth from "./auth";
 import p_logo from "./assets/profile_logo.png";
 import folder_b from "./assets/folder_b.png";
 import { api, isLoggedIn, getUsername, clearAuth } from "./api";
+import { v4 as uuidv4 } from "uuid";
 import "./App.css";
 import "./loading.css";
 
@@ -79,7 +81,7 @@ function App() {
       <Route path="/auth" element={<PublicRoute><Auth /></PublicRoute>} />
       {/* OAuth callback — Auth component reads token from query params and redirects */}
       <Route path="/auth/callback" element={<Auth />} />
-      
+
       {/* Protected Workspace Layouts */}
       <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
@@ -94,18 +96,19 @@ function App() {
 
 /* ── Home ─────────────────────────────────────────────────────────────────── */
 function Home() {
-  const [folders, setFolders]       = useState([]);
-  const [search, setSearch]         = useState("");
-  const [loading, setLoading]       = useState(true);
-  const [showModal, setShowModal]   = useState(false);
+  const [folders, setFolders] = useState([]);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [showModal, setShowModal] = useState(false);
   const [folderName, setFolderName] = useState("");
   const [folderDesc, setFolderDesc] = useState("");
-  const [creating, setCreating]     = useState(false);
+  const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
-  const [toastEl, showToast]        = useToast();
+  const [toastEl, showToast] = useToast();
+  const navigate = useNavigate();
 
   useEffect(() => {
-    api.getFolders().then(setFolders).catch(() => {}).finally(() => setLoading(false));
+    api.getFolders().then(setFolders).catch(() => { }).finally(() => setLoading(false));
   }, []);
 
   const handleAddFolder = async () => {
@@ -138,10 +141,21 @@ function Home() {
     <div className="app">
       {toastEl}
       <div className="nav">
-        <img src="/favicon.png" alt="logo" style={{ width: 50, height: 50 }}/>
+        <motion.img
+          src="/favicon.png"
+          alt="logo"
+          style={{ width: 50, height: 50 }}
+        />
         <h1 className="title">ResHub</h1>
-        <span className="nav-username">👋 {getUsername()}</span>
-        <Link to="/profile"><img src={p_logo} alt="Profile" className="profile_logo" /></Link>
+
+        <Link to="/profile" style={{ marginLeft: "auto" }}>
+          <div className="profile_logo_wrapper">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="profile_svg">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+              <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+          </div>
+        </Link>
       </div>
       <div className="main-content">
         <div className="folders">
@@ -155,12 +169,20 @@ function Home() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <div className="folder_rack">
+          <motion.div
+            className="folder_rack"
+            variants={{
+              hidden: { opacity: 0 },
+              show: { opacity: 1, transition: { staggerChildren: 0.1 } }
+            }}
+            initial="hidden"
+            animate="show"
+          >
             {loading && [1, 2, 3, 4].map((i) => (
-              <div key={i} className="folder_item_wrapper">
+              <motion.div key={i} className="folder_item_wrapper" variants={{ hidden: { opacity: 0, y: 20 }, show: { opacity: 1, y: 0 } }}>
                 <div className="skeleton skeleton-folder" />
                 <div className="skeleton skeleton-text" />
-              </div>
+              </motion.div>
             ))}
             {!loading && filtered.length === 0 && (
               <p style={{ padding: "10px", color: "#777", marginTop: 100 }}>
@@ -168,12 +190,13 @@ function Home() {
               </p>
             )}
             {!loading && filtered.map((folder) => (
-              <div
+              <motion.div
                 key={folder.id}
                 className={`folder_item_wrapper${deletingId === folder.id ? " deleting" : ""}`}
+                variants={{ hidden: { opacity: 0, y: 20 }, show: { opacity: 1, y: 0 } }}
               >
                 <Link to={`/project_folder/${folder.id}`} className="folder_item">
-                  <img src={folder_b} alt="folder" className="folder_icon_b" />
+                  <AnimatedFolder />
                   <p className="folder_name">{folder.name}</p>
                 </Link>
                 <button
@@ -185,9 +208,9 @@ function Home() {
                     ? <span className="btn-spinner btn-spinner--dark" style={{ width: 10, height: 10 }} />
                     : "✕"}
                 </button>
-              </div>
+              </motion.div>
             ))}
-          </div>
+          </motion.div>
           <button onClick={() => setShowModal(true)} className="new_task_box">
             <div className="new_button">
               <span style={{ fontWeight: "bold" }}>NEW</span>
@@ -237,17 +260,85 @@ function Home() {
   );
 }
 
+/* ── AnimatedFolder Component ─────────────────────────────────────────────── */
+function AnimatedFolder() {
+  return (
+    <motion.div className="animated-folder" whileHover="hover">
+      <div className="folder-back"></div>
+      <motion.div
+        className="folder-docs"
+        variants={{ hover: { y: -18 } }}
+        initial={{ y: 0 }}
+        transition={{ type: "spring", stiffness: 300, damping: 20 }}
+      >
+        <div className="doc doc-left">
+          <div className="doc-line" />
+          <div className="doc-line short" />
+        </div>
+        <div className="doc doc-center">
+          <div className="doc-line" />
+          <div className="doc-line" />
+          <div className="doc-line short" />
+        </div>
+        <div className="doc doc-right">
+          <div className="doc-line" />
+          <div className="doc-line short" />
+        </div>
+      </motion.div>
+      <motion.div
+        className="folder-front"
+        variants={{ hover: { rotateX: 25 } }}
+        initial={{ rotateX: 0 }}
+      />
+    </motion.div>
+  );
+}
+
 /* ── HomeChatbot ──────────────────────────────────────────────────────────── */
 function HomeChatbot({ folders, setFolders, showToast }) {
   const navigate = useNavigate();
 
-  const [query, setQuery]             = useState("");
-  const [messages, setMessages]       = useState([{ role: "bot", text: "👋 Hi! I'm your ResHub assistant. Ask me to open a folder, add tasks, generate documents, or anything else." }]);
+  const [query, setQuery] = useState("");
+  const [messages, setMessages] = useState([{ role: "bot", text: "👋 Hi! I'm your ResHub assistant. Ask me to open a folder, add tasks, generate documents, or anything else." }]);
   const [chatLoading, setChatLoading] = useState(false);
   const [pendingTask, setPendingTask] = useState(null);
+  const [sessionId, setSessionId] = useState(uuidv4());
+  const [showHistory, setShowHistory] = useState(false);
+  const [sessions, setSessions] = useState([]);
+  const [deletingSession, setDeletingSession] = useState(null);
 
-  const chatEndRef  = useRef();
+  const toggleHistory = () => {
+    setShowHistory((p) => !p);
+  };
+
+  const newConversation = () => {
+    setSessionId(uuidv4());
+    setMessages([{ role: "bot", text: "👋 Hi! I'm your ResHub assistant. Ask me to open a folder, add tasks, generate documents, or anything else." }]);
+    // Refresh history so the old convo appears
+    api.getGlobalHistory().then(setSessions).catch(() => {});
+  };
+
+  const loadSession = (s) => {
+    setSessionId(s.session_id);
+    setMessages(s.messages.map((m) => ({ role: m.role, text: m.text })));
+    setShowHistory(false);
+  };
+
+  const deleteSession = async (e, sid) => {
+    e.stopPropagation();
+    setDeletingSession(sid);
+    await api.deleteGlobalSession(sid).catch(() => {});
+    setSessions((p) => p.filter((s) => s.session_id !== sid));
+    setDeletingSession(null);
+  };
+
+  const chatEndRef = useRef();
   const textareaRef = useRef(null);
+
+  // Pre-fetch history on mount for instant sidebar
+  useEffect(() => {
+    api.getGlobalHistory().then(setSessions).catch(() => {});
+  }, []);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -307,7 +398,7 @@ function HomeChatbot({ folders, setFolders, showToast }) {
       let started = false;
       await api.globalChat(
         text,
-        null,
+        sessionId,
         (chunk) => {
           if (!started) {
             started = true;
@@ -318,7 +409,7 @@ function HomeChatbot({ folders, setFolders, showToast }) {
               const next = [...p];
               const last = next[next.length - 1];
               if (last && last.role === "bot") {
-                last.text += chunk;
+                next[next.length - 1] = { ...last, text: last.text + chunk };
               }
               return next;
             });
@@ -330,11 +421,12 @@ function HomeChatbot({ folders, setFolders, showToast }) {
             const next = [...p];
             const last = next[next.length - 1];
             if (last && last.role === "bot") {
-              last.text = res.answer;
+              next[next.length - 1] = { ...last, text: res.answer };
+              const updatedLast = next[next.length - 1];
               if (res.intent === "document_agent" && res.doc_pending) {
-                last.isDocConfirm = true;
-                last.folderId = res.folder_id;
-                last.fmt = res.fmt;
+                updatedLast.isDocConfirm = true;
+                updatedLast.folderId = res.folder_id;
+                updatedLast.fmt = res.fmt;
               }
             }
             return next;
@@ -344,7 +436,7 @@ function HomeChatbot({ folders, setFolders, showToast }) {
             setTimeout(() => navigate(`/project_folder/${res.folder_id}`), 800);
           }
           if (res.intent === "folder_agent" || res.intent === "tool_call") {
-            api.getFolders().then(setFolders).catch(() => {});
+            api.getFolders().then(setFolders).catch(() => { });
           }
         }
       );
@@ -372,34 +464,89 @@ function HomeChatbot({ folders, setFolders, showToast }) {
     <div className="chatbot-inner" style={{ position: "relative", display: "flex", flexDirection: "column", height: "100%" }}>
       <div className="chatbot-topbar">
         <div style={{ display: "flex", gap: 8 }}>
+          <button 
+            className="chatbot-icon-btn" 
+            onClick={toggleHistory}
+            title="Toggle History Sidebar"
+            style={{ fontSize: "20px", marginRight: "5px" }}
+          >
+            ☰
+          </button>
           <span style={{ fontWeight: 500, fontSize: 19 }}>ResHub Assistant</span>
         </div>
       </div>
       <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
+        {showHistory && (
+          <div className="history-sidebar">
+            <button className="history-new-btn" onClick={newConversation}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              New Chat
+            </button>
+            <p className="history-label">Recent</p>
+            {sessions.length === 0 && (
+              <p className="history-empty">No conversations yet.</p>
+            )}
+            <div className="history-list">
+              {sessions.map((s) => {
+                const firstUserMsg = s.messages.find(m => m.role === "user");
+                const title = firstUserMsg ? firstUserMsg.text.slice(0, 40) : "Conversation";
+                const isDeleting = deletingSession === s.session_id;
+                return (
+                  <div
+                    key={s.session_id}
+                    className={`history-card${s.session_id === sessionId ? " active" : ""}${isDeleting ? " deleting" : ""}`}
+                    onClick={() => !isDeleting && loadSession(s)}
+                  >
+                    <span className="history-card-icon">💬</span>
+                    <span className="history-card-title">{title}</span>
+                    <button
+                      className="history-card-delete"
+                      onClick={(e) => deleteSession(e, s.session_id)}
+                      disabled={isDeleting}
+                    >
+                      {isDeleting
+                        ? <span className="btn-spinner btn-spinner--dark" style={{ width: 12, height: 12 }} />
+                        : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+                      }
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
           <div className="chat-messages">
-            {messages.map((m, i) => (
-              <div key={i} className={`chat-bubble ${m.role}`}>
-                <div className="bubble-text">{m.text}</div>
-                {m.isConfirm && m.confirmOptions && (
-                  <ConfirmBox
-                    question="Select a folder:"
-                    options={m.confirmOptions}
-                    onSelect={handleFolderSelectForTask}
-                    onCancel={() => {
-                      setPendingTask(null);
-                      setMessages((p) => p.filter((_, j) => j !== i));
-                    }}
-                  />
-                )}
-                {m.isDocConfirm && (
-                  <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                    <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "pdf")}>📄 PDF</button>
-                    <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "docx")}>📝 DOCX</button>
-                  </div>
-                )}
-              </div>
-            ))}
+            <AnimatePresence>
+              {messages.map((m, i) => (
+                <motion.div
+                  key={i}
+                  className={`chat-bubble ${m.role}`}
+                  initial={{ opacity: 0, scale: 0.8, y: 10, originX: m.role === 'bot' ? 0 : 1 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  transition={{ type: "spring", stiffness: 200, damping: 15 }}
+                >
+                  <div className="bubble-text">{m.text}</div>
+                  {m.isConfirm && m.confirmOptions && (
+                    <ConfirmBox
+                      question="Select a folder:"
+                      options={m.confirmOptions}
+                      onSelect={handleFolderSelectForTask}
+                      onCancel={() => {
+                        setPendingTask(null);
+                        setMessages((p) => p.filter((_, j) => j !== i));
+                      }}
+                    />
+                  )}
+                  {m.isDocConfirm && (
+                    <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                      <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "pdf")}>📄 PDF</button>
+                      <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "docx")}>📝 DOCX</button>
+                    </div>
+                  )}
+                </motion.div>
+              ))}
+            </AnimatePresence>
             {chatLoading && (
               <div className="chat-bubble bot">
                 <div className="bubble-text">
