@@ -361,6 +361,7 @@ input {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(5px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -495,6 +496,102 @@ input {
 
 /* ── History sidebar (Home) ───────────────────────────────────────────────── */
 /* Card styles are shared from project_folder.css */
+
+/* ── Custom Confirm Delete Modal ─────────────────────────────────────────── */
+.confirm-modal-box {
+  background: #fff;
+  border-radius: 20px;
+  width: 380px;
+  max-width: 92vw;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22);
+  padding: 36px 32px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  animation: fadeSlideUp 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.confirm-modal-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #fff1f0;
+  border: 2px solid #ffd4d0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #c0392b;
+  flex-shrink: 0;
+}
+
+.confirm-modal-icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+.confirm-modal-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1a2e35;
+  text-align: center;
+}
+
+.confirm-modal-message {
+  margin: 0;
+  font-size: 13.5px;
+  color: #5a6a72;
+  text-align: center;
+  line-height: 1.55;
+}
+
+.confirm-modal-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.confirm-modal-cancel {
+  flex: 1;
+  padding: 11px 0;
+  border: 1.5px solid #d0dce2;
+  border-radius: 10px;
+  background: #fff;
+  color: #4a5c65;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s;
+}
+
+.confirm-modal-cancel:hover {
+  background: #f0f4f6;
+  border-color: #b8c8d0;
+}
+
+.confirm-modal-confirm {
+  flex: 1;
+  padding: 11px 0;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #c0392b 0%, #96281b 100%);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.18s, transform 0.15s;
+}
+
+.confirm-modal-confirm:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+.confirm-modal-confirm:active {
+  transform: translateY(0);
+}
 
 /* ── Responsive breakpoints ───────────────────────────────────────────────── */
 
@@ -678,4 +775,213 @@ input {
   clip-path: polygon(0 15%, 100% 0, 100% 100%, 0 100%);
   transform-origin: bottom;
   transition: transform 0.3s ease;
+}
+
+/* ── Folders Buttons (New and Archive) ─────────────────────────────── */
+.folders_actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.archive_btn {
+  cursor: pointer;
+  font-size: 17px;
+  border-radius: 10px;
+  border-width: 0px;
+  background-color: #3b8a9f;
+  color: #fff;
+  height: 45px;
+  padding: 0 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+}
+
+.archive_btn:hover {
+  background: #4a6a75;
+  transform: scale(1.05);
+}
+
+/* ── Context Menu ─────────────────────────────────────────────── */
+.context_menu {
+  position: fixed;
+  background-color: #fff;
+  border: 1px solid #c8d4da;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  padding: 8px 0;
+  z-index: 1000;
+  min-width: 150px;
+}
+
+.context_menu_item {
+  padding: 10px 20px;
+  cursor: pointer;
+  font-size: 14px;
+  color: #2b3a42;
+  transition: background-color 0.2s;
+  text-align: left;
+  border: none;
+  background: transparent;
+  width: 100%;
+  display: block;
+}
+
+.context_menu_item:hover {
+  background-color: #e8f0f4;
+}
+
+.context_menu_item.delete {
+  color: #c0392b;
+}
+
+.context_menu_item.delete:hover {
+  background-color: #fdecea;
+}
+
+/* ── Nav Profile Avatar Styles ────────────────────────────────────────────── */
+.nav-profile-avatar {
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  object-fit: cover;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  cursor: pointer;
+  display: block;
+}
+
+.nav-profile-avatar:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.4);
+}
+
+.nav-profile-avatar-fallback {
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #52ab98 0%, #2b6777 100%);
+  color: #fff;
+  font-weight: bold;
+  font-size: 18px;
+  transition: transform 0.2s ease, background 0.2s ease;
+  cursor: pointer;
+}
+
+.nav-profile-avatar-fallback:hover {
+  transform: scale(1.05);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* ── Dashboard Bottom Layout & Trash Bin Animations ─────────────────────── */
+.folders {
+  position: relative;
+  padding-bottom: 130px !important;
+}
+
+.absolute-bottom-left {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  z-index: 10;
+}
+
+.trash-bin-container {
+  position: absolute;
+  bottom: 15px;
+  right: 20px;
+  width: 110px;
+  height: 110px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+  z-index: 10;
+  filter: sepia(0.85) saturate(2.4) hue-rotate(130deg) brightness(0.92) contrast(1.1);
+}
+
+.trash-bin-lid {
+  width: 110px;
+  height: 38px;
+  background-size: 110px 110px;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+  /* Pivot from centre-bottom so it swings like a real hinged lid */
+  transform-origin: center bottom;
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
+}
+
+.trash-bin-body {
+  width: 110px;
+  height: 72px;
+  background-size: 110px 110px;
+  background-position: 0 -38px;
+  background-repeat: no-repeat;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
+/* ── Lid states ──────────────────────────────────────────────────────────── */
+
+/* Lid swings open — uses the spring easing on transition */
+.trash-bin-lid.opening {
+  transform: rotate(-38deg) translateY(-6px);
+}
+
+/* Lid slams shut with springy overshoot */
+.trash-bin-lid.impact {
+  transform: rotate(0deg) translateY(0);
+  animation: lid-slam 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Body registers the hit with a squash-stretch ripple */
+.trash-bin-body.impact {
+  animation: body-impact 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes lid-slam {
+  0%   { transform: rotate(-38deg) translateY(-6px); }
+  35%  { transform: rotate(8deg)   translateY(2px);  }   /* overshoots closed */
+  55%  { transform: rotate(-5deg)  translateY(-1px); }   /* bounces back */
+  72%  { transform: rotate(2deg)   translateY(0.5px); }
+  85%  { transform: rotate(-1deg)  translateY(0);    }
+  100% { transform: rotate(0deg)   translateY(0);    }
+}
+
+@keyframes body-impact {
+  0%   { transform: scaleX(1)    scaleY(1);    }
+  18%  { transform: scaleX(1.14) scaleY(0.86); }   /* squash on landing */
+  38%  { transform: scaleX(0.93) scaleY(1.07); }   /* stretch rebound */
+  55%  { transform: scaleX(1.05) scaleY(0.96); }   /* settle */
+  72%  { transform: scaleX(0.98) scaleY(1.02); }
+  88%  { transform: scaleX(1.01) scaleY(0.99); }
+  100% { transform: scaleX(1)    scaleY(1);    }
+}
+
+/* ── Archive Button Micro-Interaction ───────────────────────────────────── */
+.archive_btn {
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s;
+}
+
+.archive_btn.pulse {
+  animation: archive-absorb 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes archive-absorb {
+  0%   { transform: scale(1);    box-shadow: 0 0 0 0 rgba(59,138,159,0.5); }
+  28%  { transform: scale(1.12); box-shadow: 0 0 0 8px rgba(59,138,159,0.25); }
+  52%  { transform: scale(0.94); box-shadow: 0 0 0 4px rgba(59,138,159,0.1); }
+  72%  { transform: scale(1.04); box-shadow: 0 0 0 0 rgba(59,138,159,0); }
+  88%  { transform: scale(0.98); }
+  100% { transform: scale(1); }
 }

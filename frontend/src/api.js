@@ -78,7 +78,7 @@ async function requestBlob(path, method = "GET") {
   return res.blob();
 }
 
-async function requestStream(path, body, onChunk, onMetadata) {
+async function requestStream(method, path, body, onChunk, onMetadata, onStatus) {
   const token = getToken();
   const headers = {
     "Content-Type": "application/json",
@@ -86,7 +86,7 @@ async function requestStream(path, body, onChunk, onMetadata) {
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const res = await fetch(BASE + path, {
-    method: "POST",
+    method,
     headers,
     body: JSON.stringify(body),
   });
@@ -119,6 +119,8 @@ async function requestStream(path, body, onChunk, onMetadata) {
           onChunk(data.text);
         } else if (data.type === "metadata") {
           onMetadata(data);
+        } else if (data.type === "status") {
+          if (onStatus) onStatus(data.message);
         }
       } catch (err) {
         console.error("Stream parse error:", err);
@@ -167,9 +169,33 @@ export const api = {
   getProfile:    ()     => request("GET", "/auth/me"),
   updateProfile: (data) => request("PUT", "/auth/me", data),
 
+  // OTP and email updates
+  sendEmailOtp: (new_email) => request("POST", "/auth/email-otp/send", { new_email }),
+  verifyEmailOtp: (otp, new_email) => request("POST", "/auth/email-otp/verify", { otp, new_email }),
+  
+  // Forgot Password
+  sendForgotPasswordOtp: (email) => request("POST", "/auth/forgot-password/send-otp", { email }),
+  resetPassword: (email, otp, new_password) => request("POST", "/auth/forgot-password/reset", { email, otp, new_password }),
+
+  // Change Password
+  changePassword: (current_password, new_password) => request("POST", "/auth/change-password", { current_password, new_password }),
+  
+  // Profile Picture
+  uploadProfilePic: (file) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return request("POST", "/auth/profile-pic", fd, true);
+  },
+  deleteProfilePic: () => request("DELETE", "/auth/profile-pic"),
+  deleteAccount: (password) => request("POST", "/auth/delete-account", { password }),
+  getProfilePicUrl: (userId) => `${BASE}/auth/profile-pic/${userId}`,
+
+
+
   // Folders
   getFolders:   ()           => request("GET", "/folders/"),
   createFolder: (name, desc) => request("POST", "/folders/", { name, description: desc }),
+  updateFolder: (id, data)   => request("PUT", `/folders/${id}`, data),
   deleteFolder: (id)         => request("DELETE", `/folders/${id}`),
   getFolder:    (id)         => request("GET", `/folders/${id}`),
 
@@ -199,16 +225,30 @@ export const api = {
   deleteTask: (folderId, taskId)         => request("DELETE", `/folders/${folderId}/tasks/${taskId}`),
 
   // Chat — session_id auto-injected from sessionStorage (Principle 4)
-  chat: (folderId, message, sessionId, onChunk, onMetadata) =>
-    requestStream(`/folders/${folderId}/chat/`, {
-      message,
-      session_id: sessionId || getOrCreateSessionId(`folder_${folderId}`),
-    }, onChunk, onMetadata),
-  globalChat: (message, sessionId, onChunk, onMetadata) =>
-    requestStream("/chat/global/", {
-      message,
-      session_id: sessionId || getOrCreateSessionId("global"),
-    }, onChunk, onMetadata),
+  chat: (folderId, message, sessionId, onChunk, onMetadata, onStatus) =>
+    requestStream(
+      "POST",
+      `/folders/${folderId}/chat/`,
+      {
+        message,
+        session_id: sessionId || getOrCreateSessionId(`folder_${folderId}`),
+      },
+      onChunk,
+      onMetadata,
+      onStatus
+    ),
+  globalChat: (message, sessionId, onChunk, onMetadata, onStatus) =>
+    requestStream(
+      "POST",
+      "/chat/global/",
+      {
+        message,
+        session_id: sessionId || getOrCreateSessionId("global"),
+      },
+      onChunk,
+      onMetadata,
+      onStatus
+    ),
 
   // History — folder
   getFolderHistory:    (folderId)                                    => request("GET", `/folders/${folderId}/history/`),

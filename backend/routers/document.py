@@ -1,5 +1,6 @@
 import os
 import io
+import re
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
@@ -35,7 +36,6 @@ def _make_docx(folder: Folder, notes: list, rag_summary: str) -> io.BytesIO:
 
     doc = Document()
 
-    # Title
     title = doc.add_heading(folder.name, level=0)
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
@@ -105,13 +105,77 @@ def _make_pdf(folder: Folder, notes: list, rag_summary: str) -> io.BytesIO:
         return buf
 
     except ImportError:
-        raise HTTPException(500, "reportlab not installed. Run: uv add reportlab")
+        raise HTTPException(500, "reportlab not installed.")
+
+
+def _make_ppt(folder: Folder, rag_summary: str) -> io.BytesIO:
+    try:
+        from pptx import Presentation
+        prs = Presentation()
+        
+        # Title slide
+        title_slide_layout = prs.slide_layouts[0]
+        slide = prs.slides.add_slide(title_slide_layout)
+        slide.shapes.title.text = folder.name
+        slide.placeholders[1].text = f"Project Overview\nGenerated on {datetime.utcnow().strftime('%Y-%m-%d')}"
+
+        # Parse slides from markdown-like output (assuming the LLM separates slides with "---" or "SLIDE:")
+        slide_blocks = re.split(r'\n---\n|\n(?=SLIDE \d+:)', rag_summary)
+        
+        for block in slide_blocks:
+            block = block.strip()
+            if not block:
+                continue
+            
+            lines = block.split('\n')
+            slide_title = lines[0].replace("SLIDE", "").replace(":", "").strip()
+            body_text = "\n".join(lines[1:]).strip()
+
+            bullet_slide_layout = prs.slide_layouts[1]
+            slide = prs.slides.add_slide(bullet_slide_layout)
+            
+            if slide.shapes.title:
+                slide.shapes.title.text = slide_title
+            
+            if len(slide.placeholders) > 1:
+                tf = slide.placeholders[1].text_frame
+                tf.text = body_text
+
+        buf = io.BytesIO()
+        prs.save(buf)
+        buf.seek(0)
+        return buf
+    except ImportError:
+        raise HTTPException(500, "python-pptx not installed.")
+
+
+def _make_spreadsheet(folder: Folder, rag_summary: str) -> io.BytesIO:
+    try:
+        import openpyxl
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Project Data"
+        
+        # The prompt asks for tabular CSV format separated by pipes |
+        for r_idx, line in enumerate(rag_summary.split("\n"), 1):
+            if not line.strip() or line.startswith("```"):
+                continue
+            cols = [c.strip() for c in line.split("|") if c.strip()]
+            for c_idx, val in enumerate(cols, 1):
+                ws.cell(row=r_idx, column=c_idx, value=val)
+                
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        return buf
+    except ImportError:
+        raise HTTPException(500, "openpyxl not installed.")
 
 
 @router.post("/folders/{folder_id}/generate-document/")
 def generate_document(
     folder_id: int,
-    fmt: str = Query("docx", regex="^(docx|pdf)$"),
+    fmt: str = Query("docx", regex="^(docx|pdf|ppt|spreadsheet)$"),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -121,69 +185,80 @@ def generate_document(
 
     notes = db.query(Note).filter(Note.folder_id == folder_id).all()
 
-    # 1. Try to use an existing generated summary (most recent)
-    summary_notes = [n for n in notes if n.title.startswith("Summary —")]
-    if summary_notes:
-        # Use the most recent summary that was already generated
-        summary_notes.sort(key=lambda n: n.title, reverse=True)
-        rag_summary = summary_notes[0].content
-        print(f"[Document Gen] Using existing summary from {summary_notes[0].title}")
-    else:
-        # No existing summary — generate one using the same logic as the chatbot
-        from langchain_groq import ChatGroq
-        from langchain_core.messages import SystemMessage, HumanMessage
+    # Retrieve ALL chunks from ChromaDB
+    from rag.chroma_store import get_collection
+    try:
+        collection = get_collection(folder_id)
+        chroma_data = collection.get()
+        all_chunks = chroma_data.get("documents", []) if chroma_data else []
+        print(f"[Document Gen] Retrieved {len(all_chunks)} chunks for folder {folder_id}")
+    except Exception as e:
+        print(f"[Document Gen] ChromaDB retrieval failed: {e}")
+        all_chunks = []
 
-        llm = ChatGroq(
-            groq_api_key=os.getenv("GROQ_API_KEY"),
-            model_name="llama-3.1-8b-instant",
-            temperature=0.2,
-        )
+    resources = db.query(Resource).filter(Resource.folder_id == folder_id).all()
+    file_list = ", ".join([r.filename for r in resources]) if resources else "(no files)"
+    indexed_count = sum(1 for r in resources if r.indexed) if resources else 0
+    context = "\n\n".join(all_chunks[:25]) if all_chunks else "[No indexed resource content available]"
 
-        resources = db.query(Resource).filter(Resource.folder_id == folder_id).all()
+    notes_text = "\n".join([f"- {n.title}: {(n.content or '')[:300]}" for n in notes if not n.title.startswith("Summary —")])
 
-        # Retrieve ALL chunks from ChromaDB
-        from rag.chroma_store import get_collection
-        try:
-            collection = get_collection(folder_id)
-            chroma_data = collection.get()
-            all_chunks = chroma_data.get("documents", []) if chroma_data else []
-            print(f"[Document Gen] Retrieved {len(all_chunks)} chunks for folder {folder_id}")
-        except Exception as e:
-            print(f"[Document Gen] ChromaDB retrieval failed: {e}")
-            all_chunks = []
-
-        file_list = ", ".join([r.filename for r in resources]) if resources else "(no files)"
-        indexed_count = sum(1 for r in resources if r.indexed) if resources else 0
-        context = "\n\n".join(all_chunks[:20]) if all_chunks else "[No indexed resource content available]"
-
-        notes_text = "\n".join([f"- {n.title}: {(n.content or '')[:300]}" for n in notes if not n.title.startswith("Summary —")])
-
+    # Distinct Prompts based on format
+    if fmt in ["docx", "pdf"]:
         prompt = (
-            f"You are a professional technical writer creating comprehensive project documentation for ResHub.\n"
-            f"Project: '{folder.name}'\n"
-            f"Files uploaded: {file_list}\n"
-            f"Indexed: {indexed_count}/{len(resources)}\n\n"
-            f"RESOURCE CONTENT FROM UPLOADED FILES:\n"
-            f"--- START RESOURCES ---\n{context}\n--- END RESOURCES ---\n\n"
+            f"You are a Senior Project Analyst for ResHub, tasked with generating a comprehensive, highly professional executive summary.\n"
+            f"Project Name: '{folder.name}'\n"
+            f"RESOURCE CONTENT:\n{context}\n\n"
             f"PROJECT NOTES:\n{notes_text or '(None)'}\n\n"
-            "TASK: Write a detailed, structured project summary covering:\n"
-            "• Purpose and objectives\n"
-            "• Key features and functionality\n"
-            "• Technical details and architecture\n"
-            "• Current status and progress\n"
-            "• Important findings from resources\n\n"
-            "STRICT RULES:\n"
-            "- Only use information from the provided resource blocks.\n"
-            "- If resources are missing, explicitly state that.\n"
-            "- Do NOT generate default content about other projects.\n"
-            "- Be thorough and professional."
+            "TASK: Synthesize the provided resources and notes into a cohesive, structured, and formal project document.\n"
+            "INSTRUCTIONS:\n"
+            "1. Start with an 'Executive Summary' outlining the core purpose and high-level goals.\n"
+            "2. Break down 'Key Findings & Technical Details' extensively.\n"
+            "3. Include an 'Actionable Insights & Next Steps' section based on the context.\n"
+            "4. Maintain a highly professional, corporate tone throughout.\n"
+            "5. Format the output in well-structured paragraphs with clear line breaks (do not use markdown headers, just plain text paragraphs).\n"
+            "6. Ensure the document is sufficiently detailed and polished."
+        )
+    elif fmt == "ppt":
+        prompt = (
+            f"You are an Expert Corporate Presentation Designer for ResHub.\n"
+            f"Project Name: '{folder.name}'\n"
+            f"RESOURCE CONTENT:\n{context}\n\n"
+            "TASK: Create a professional 5-slide presentation outline that effectively communicates the core themes of the resources.\n"
+            "STRICT FORMATTING RULES:\n"
+            "1. Separate each slide exactly with the string `---` on a new line.\n"
+            "2. The first line of EVERY slide block MUST be the title prefixed with `SLIDE: ` (e.g., `SLIDE: Introduction to Project`).\n"
+            "3. Follow the title with exactly 3 to 5 highly concise, impactful bullet points.\n"
+            "4. Do NOT include any introductory or concluding text, or markdown formatting outside this structure.\n"
+            "5. Slide 1 should be a Title/Agenda, Slides 2-4 should be Core Insights, and Slide 5 should be Conclusion/Next Steps."
+        )
+    elif fmt == "spreadsheet":
+        prompt = (
+            f"You are a Senior Data Analyst for ResHub. Your task is to extract structured tabular data from unstructured text.\n"
+            f"Project Name: '{folder.name}'\n"
+            f"RESOURCE CONTENT:\n{context}\n\n"
+            "TASK: Extract all key entities, metrics, timelines, or action items into a clean, comprehensive data table.\n"
+            "STRICT FORMATTING RULES:\n"
+            "1. Return ONLY the raw tabular data. Absolutely no conversational text or markdown table syntax (e.g. no `|---|---`).\n"
+            "2. Separate each column with a single pipe character `|`.\n"
+            "3. The first row must be the header row (e.g. `Category | Description | Value/Status | Notes`).\n"
+            "4. Ensure columns are logical and rows are comprehensively populated based on the resources provided."
         )
 
-        response = llm.invoke([
-            SystemMessage(content="You are a ResHub professional technical writer. Only synthesize from provided resources. Do not generate fabricated content."),
-            HumanMessage(content=prompt),
-        ])
-        rag_summary = response.content
+    from langchain_groq import ChatGroq
+    from langchain_core.messages import SystemMessage, HumanMessage
+
+    llm = ChatGroq(
+        groq_api_key=os.getenv("GROQ_API_KEY"),
+        model_name="llama-3.1-8b-instant",
+        temperature=0.2,
+    )
+
+    response = llm.invoke([
+        SystemMessage(content="You are a ResHub professional AI. Synthesize strictly from provided resources. Do not generate fabricated content."),
+        HumanMessage(content=prompt),
+    ])
+    rag_summary = response.content
 
     safe_name = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in folder.name)
 
@@ -193,6 +268,20 @@ def generate_document(
             buf,
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="{safe_name}_document.pdf"'},
+        )
+    elif fmt == "ppt":
+        buf = _make_ppt(folder, rag_summary)
+        return StreamingResponse(
+            buf,
+            media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            headers={"Content-Disposition": f'attachment; filename="{safe_name}_presentation.pptx"'},
+        )
+    elif fmt == "spreadsheet":
+        buf = _make_spreadsheet(folder, rag_summary)
+        return StreamingResponse(
+            buf,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{safe_name}_data.xlsx"'},
         )
     else:
         buf = _make_docx(folder, notes, rag_summary)

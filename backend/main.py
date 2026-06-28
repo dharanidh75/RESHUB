@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from database import create_tables
 from routers import auth_router, folders, resources, notes, tasks, chat, history
-from routers import document
+from routers import document, drive_router
 from auth_service.oauth_router import router as oauth_router
 
 app = FastAPI(title="ResHub API", version="3.0.0")
@@ -70,6 +70,14 @@ async def startup():
             except Exception:
                 pass
 
+            # 🚀 NEW: Add is_archived to folders
+            try:
+                conn.execute(__import__("sqlalchemy").text("ALTER TABLE folders ADD COLUMN is_archived BOOLEAN NOT NULL DEFAULT FALSE"))
+                conn.commit()
+                print("✅ Migrated: folders.is_archived added")
+            except Exception:
+                pass
+
             # Backfill existing users with unique_ids
             try:
                 import uuid
@@ -109,6 +117,7 @@ app.include_router(tasks.router)
 app.include_router(chat.router)
 app.include_router(history.router)
 app.include_router(document.router)
+app.include_router(drive_router.router)
 
 
 @app.get("/")

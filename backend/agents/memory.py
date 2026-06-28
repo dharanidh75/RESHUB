@@ -10,7 +10,6 @@ import os
 import json
 import numpy as np
 from dotenv import load_dotenv
-from groq import Groq
 from rank_bm25 import BM25Okapi
 import chromadb
 from agents.prompts import MEMORY_DISTILL_PROMPT
@@ -46,10 +45,14 @@ def get_chroma_memory_client():
 
 
 class UserMemory:
-    def __init__(self, user_unique_id: str, groq_client: Groq, groq_model: str = "llama-3.3-70b-versatile"):
+    def __init__(self, user_unique_id: str, groq_client=None, model_name: str = "llama-3.1-8b-instant"):
         self.user_id = user_unique_id
-        self.groq_client = groq_client
-        self.groq_model = groq_model
+        if not groq_client:
+            from groq import Groq
+            self.groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+        else:
+            self.groq_client = groq_client
+        self.model_name = model_name
         
         # User-specific directory
         self.user_dir = os.path.join(BASE_USERS_DIR, self.user_id)
@@ -107,7 +110,7 @@ class UserMemory:
         prompt = MEMORY_DISTILL_PROMPT.format(formatted=formatted)
 
         res = self.groq_client.chat.completions.create(
-            model=self.groq_model,
+            model=self.model_name,
             messages=[{"role": "user", "content": prompt}],
             max_tokens=300,
             temperature=0.2

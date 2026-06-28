@@ -16,6 +16,7 @@ class FolderCreate(BaseModel):
 class FolderUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
+    is_archived: Optional[bool] = None
 
 
 def folder_dict(f: Folder):
@@ -23,6 +24,7 @@ def folder_dict(f: Folder):
         "id": f.id,
         "name": f.name,
         "description": f.description,
+        "is_archived": f.is_archived,
         "created_at": str(f.created_at),
     }
 
@@ -59,6 +61,8 @@ def update_folder(folder_id: int, body: FolderUpdate, db: Session = Depends(get_
         folder.name = body.name
     if body.description is not None:
         folder.description = body.description
+    if body.is_archived is not None:
+        folder.is_archived = body.is_archived
     db.commit()
     return folder_dict(folder)
 

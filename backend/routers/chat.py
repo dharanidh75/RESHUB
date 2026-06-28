@@ -67,7 +67,7 @@ def _save_history(db: Session, user_id: int, folder_id: Optional[int],
 # ─────────────────────────────────────────────
 
 @router.post("/folders/{folder_id}/chat/")
-def folder_chat(
+async def folder_chat(
     folder_id: int,
     body: ChatRequest,
     db:   Session = Depends(get_db),
@@ -79,29 +79,43 @@ def folder_chat(
 
     session_id = _ensure_session(body.session_id)
 
-    # Retrieve RAG context (empty string = no docs found → graph will web-search)
-    chunks      = query_documents(folder_id, body.message, n_results=5)
-    rag_context = "\n\n---\n\n".join(chunks) if chunks else ""
-
-    result = run_graph(
-        user_message=body.message,
-        user_unique_id=user.unique_id,
-        username=user.username,
-        db=db,
-        folder_id=folder_id,
-        rag_context=rag_context,
-    )
-
-    answer  = result["final_answer"]
-    intent  = result["intent"]
-    sources = len(chunks)
-
     async def event_generator():
+        yield f"data: {json.dumps({'type': 'status', 'message': 'Retrieving project resources...'})}\n\n"
+        await asyncio.sleep(0.01)
+        chunks = await asyncio.to_thread(query_documents, folder_id, body.message, 5)
+        rag_context = "\n\n---\n\n".join(chunks) if chunks else ""
+
+        yield f"data: {json.dumps({'type': 'status', 'message': 'Processing intent...'})}\n\n"
+        await asyncio.sleep(0.01)
+        result = await asyncio.to_thread(run_graph, 
+            user_message=body.message,
+            user_unique_id=user.unique_id,
+            username=user.username,
+            db=db,
+            folder_id=folder_id,
+            rag_context=rag_context,
+        )
+
+        answer  = result["final_answer"]
+        intent  = result["intent"]
+        sources = len(chunks)
+
+        if intent == "search":
+            yield f"data: {json.dumps({'type': 'status', 'message': 'Searching the web...'})}\n\n"
+        elif intent == "tool_call":
+            yield f"data: {json.dumps({'type': 'status', 'message': 'Executing workspace tool...'})}\n\n"
+        elif intent == "rag":
+            yield f"data: {json.dumps({'type': 'status', 'message': 'Analyzing project resources...'})}\n\n"
+        
         answer_acc = ""
         async for token in result["stream"]:
-            answer_acc += token
-            yield f"data: {json.dumps({'type': 'chunk', 'text': token})}\n\n"
-            await asyncio.sleep(0.005) # tiny yield for async event loop
+            # Simulate smooth letter streaming since Gemini returns huge chunks
+            chunk_size = 2
+            for i in range(0, len(token), chunk_size):
+                chars = token[i:i+chunk_size]
+                answer_acc += chars
+                yield f"data: {json.dumps({'type': 'chunk', 'text': answer_acc})}\n\n"
+                await asyncio.sleep(0.01)
 
         _save_history(db, user.id, folder_id, session_id, body.message, answer_acc, intent, sources)
 
@@ -156,9 +170,13 @@ def global_chat(
     async def event_generator():
         answer_acc = ""
         async for token in result["stream"]:
-            answer_acc += token
-            yield f"data: {json.dumps({'type': 'chunk', 'text': token})}\n\n"
-            await asyncio.sleep(0.005)
+            # Simulate smooth letter streaming
+            chunk_size = 2
+            for i in range(0, len(token), chunk_size):
+                chars = token[i:i+chunk_size]
+                answer_acc += chars
+                yield f"data: {json.dumps({'type': 'chunk', 'text': answer_acc})}\n\n"
+                await asyncio.sleep(0.01)
 
         _save_history(db, user.id, None, session_id, body.message, answer_acc, intent, 0)
 

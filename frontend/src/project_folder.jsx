@@ -74,6 +74,9 @@ function ProjectFolder() {
   const [allFolders, setAllFolders] = useState([]);
   const [activeTab, setActiveTab]   = useState("resources");
   const [toastEl, showToast]        = useToast();
+  const [profile, setProfile]       = useState(null);
+  
+  const [loadingStatus, setLoadingStatus] = useState("");
 
   const [loadingResources, setLoadingResources] = useState(true);
   const [loadingNotes, setLoadingNotes]         = useState(true);
@@ -110,6 +113,21 @@ function ProjectFolder() {
   const [query, setQuery]             = useState("");
   const [chatLoading, setChatLoading] = useState(false);
   const [sessionId, setSessionId]     = useState(uuidv4());
+  
+  // Summary Dropdown State
+  const [showSummaryDropdown, setShowSummaryDropdown] = useState(false);
+  const dropdownRef = useRef(null);
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setShowSummaryDropdown(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [dropdownRef]);
   const [showHistory, setShowHistory] = useState(false);
   const [sessions, setSessions]       = useState([]);
   const [deletingSession, setDeletingSession] = useState(null);
@@ -126,6 +144,7 @@ function ProjectFolder() {
     api.getResources(folderId).then(setResources).catch(console.error).finally(() => setLoadingResources(false));
     api.getNotes(folderId).then(setNotes).catch(console.error).finally(() => setLoadingNotes(false));
     api.getTasks(folderId).then(setTasks).catch(console.error).finally(() => setLoadingTasks(false));
+    api.getProfile().then(setProfile).catch(() => {});
 
     // Pre-fetch history for instant sidebar
     api.getFolderHistory(folderId).then(setSessions).catch(() => {});
@@ -251,6 +270,7 @@ function ProjectFolder() {
 
   // Generate document and auto-download
   const handleGenerateDoc = async (fmt) => {
+    setShowSummaryDropdown(false);
     setGeneratingDoc(fmt);
     try {
       const blob   = await api.downloadDocument(folderId, fmt);
@@ -369,6 +389,7 @@ function ProjectFolder() {
 
     setMessages((p) => [...p, { role: "user", text }]);
     setQuery("");
+    setLoadingStatus("");
     setChatLoading(true);
 
     try {
@@ -394,6 +415,7 @@ function ProjectFolder() {
             const botMsg = { role: "bot", text: `❌ No folder found with that name. Your other projects:\n\n${list}` };
             setMessages((p) => [...p, botMsg]);
             setChatLoading(false);
+            setLoadingStatus("");
             return;
           }
         }
@@ -414,7 +436,7 @@ function ProjectFolder() {
               const next = [...p];
               const last = next[next.length - 1];
               if (last && last.role === "bot") {
-                next[next.length - 1] = { ...last, text: last.text + chunk };
+                next[next.length - 1] = { ...last, text: chunk };
               }
               return next;
             });
@@ -422,6 +444,7 @@ function ProjectFolder() {
         },
         (res) => {
           setChatLoading(false);
+          setLoadingStatus("");
           setMessages((p) => {
             const next = [...p];
             const last = next[next.length - 1];
@@ -442,6 +465,9 @@ function ProjectFolder() {
           }
           if (res.intent === "task_agent") api.getTasks(folderId).then(setTasks).catch(console.error);
           if (res.intent === "notes_agent") api.getNotes(folderId).then(setNotes).catch(console.error);
+        },
+        (statusMsg) => {
+          setLoadingStatus(statusMsg);
         }
       );
 
@@ -465,13 +491,27 @@ function ProjectFolder() {
         />
         <Link to="/" className="link"><h1 className="title">ResHub</h1></Link>
         {folder && <span className="folder-breadcrumb">/ {folder.name}</span>}
-        <Link to="/profile" style={{ marginLeft: "auto" }}>
-          <div className="profile_logo_wrapper">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="profile_svg">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-              <circle cx="12" cy="7" r="4"></circle>
-            </svg>
-          </div>
+        <Link to="/profile" style={{ marginLeft: "auto", textDecoration: "none" }}>
+          {profile ? (
+            profile.profile_pic_url ? (
+              <img 
+                src={api.getProfilePicUrl(profile.id)} 
+                alt="Profile" 
+                className="nav-profile-avatar" 
+              />
+            ) : (
+              <div className="nav-profile-avatar-fallback">
+                {profile.name ? profile.name.charAt(0).toUpperCase() : "?"}
+              </div>
+            )
+          ) : (
+            <div className="profile_logo_wrapper">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="profile_svg">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+              </svg>
+            </div>
+          )}
         </Link>
       </div>
 
@@ -497,22 +537,32 @@ function ProjectFolder() {
               <div className="section-header">
                 <h2>📁 Resources</h2>
                 <div className="resource-header-actions" style={{ display: 'flex', gap: '10px' }}>
-                  <button
-                    className="modern-pill-btn pdf"
-                    onClick={() => handleGenerateDoc("pdf")}
-                    disabled={!!generatingDoc}
-                    title="Generate PDF of this project"
-                  >
-                    {generatingDoc === "pdf" ? <><span className="btn-spinner" />...</> : "📄 PDF"}
-                  </button>
-                  <button
-                    className="modern-pill-btn docx"
-                    onClick={() => handleGenerateDoc("docx")}
-                    disabled={!!generatingDoc}
-                    title="Generate DOCX of this project"
-                  >
-                    {generatingDoc === "docx" ? <><span className="btn-spinner" />...</> : "📝 DOCX"}
-                  </button>
+                  <div className="summary-dropdown-container" ref={dropdownRef}>
+                    <button
+                      className="modern-pill-btn summary-btn circular"
+                      onClick={() => setShowSummaryDropdown(!showSummaryDropdown)}
+                      disabled={!!generatingDoc}
+                      title="Generate Project Summary"
+                    >
+                      {generatingDoc ? <span className="btn-spinner" /> : "🪄"}
+                    </button>
+                    <AnimatePresence>
+                      {showSummaryDropdown && (
+                        <motion.div
+                          className="summary-dropdown-menu"
+                          initial={{ opacity: 0, scale: 0.8, rotate: -15, transformOrigin: 'top right' }}
+                          animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                          exit={{ opacity: 0, scale: 0.8, rotate: 15 }}
+                          transition={{ type: "spring", stiffness: 300, damping: 20 }}
+                        >
+                          <button onClick={() => handleGenerateDoc("docx")}>📝 DOCX</button>
+                          <button onClick={() => handleGenerateDoc("pdf")}>📄 PDF</button>
+                          <button onClick={() => handleGenerateDoc("ppt")}>📊 PPT</button>
+                          <button onClick={() => handleGenerateDoc("spreadsheet")}>📈 Spreadsheet</button>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
                   <button
                     className="modern-pill-btn upload"
                     onClick={() => fileInputRef.current.click()}
@@ -823,8 +873,9 @@ function ProjectFolder() {
                 </AnimatePresence>
                 {chatLoading && (
                   <div className="chat-bubble bot">
-                    <div className="bubble-text">
-                      <div className="typing-dots"><span /><span /><span /></div>
+                    <div className="bubble-text" style={{ fontSize: '13px', color: '#555', fontStyle: 'italic', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span className="btn-spinner btn-spinner--dark" style={{ width: 14, height: 14, borderTopColor: '#555' }} />
+                      {loadingStatus || "Thinking..."}
                     </div>
                   </div>
                 )}

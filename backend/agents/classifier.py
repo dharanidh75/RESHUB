@@ -14,12 +14,11 @@ load_dotenv()
 
 # Groq Client & Model Config
 _groq = Groq(api_key=os.getenv("GROQ_API_KEY"))
-# Fast intent router so that true streaming starts instantly
 MODEL = "llama-3.1-8b-instant"
 
 # ─── TOOL DEFINITIONS ──────────────────────────────────────────
 
-TOOLS: list[dict] = [
+TOOLS = [
     {
         "type": "function",
         "function": {
@@ -27,12 +26,10 @@ TOOLS: list[dict] = [
             "description": "Create a new project folder.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "folder_name": {"type": "string"}
-                },
+                "properties": {"folder_name": {"type": "string"}},
                 "required": ["folder_name"],
-            },
-        },
+            }
+        }
     },
     {
         "type": "function",
@@ -41,12 +38,10 @@ TOOLS: list[dict] = [
             "description": "Open / navigate into an existing folder.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "folder_name": {"type": "string"}
-                },
+                "properties": {"folder_name": {"type": "string"}},
                 "required": ["folder_name"],
-            },
-        },
+            }
+        }
     },
     {
         "type": "function",
@@ -55,12 +50,10 @@ TOOLS: list[dict] = [
             "description": "Add a new todo / task item in the current folder.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "todo_name": {"type": "string"}
-                },
+                "properties": {"todo_name": {"type": "string"}},
                 "required": ["todo_name"],
-            },
-        },
+            }
+        }
     },
     {
         "type": "function",
@@ -69,28 +62,24 @@ TOOLS: list[dict] = [
             "description": "Delete an existing todo item by its name.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "todo_name": {"type": "string"}
-                },
+                "properties": {"todo_name": {"type": "string"}},
                 "required": ["todo_name"],
-            },
-        },
+            }
+        }
     },
     {
         "type": "function",
         "function": {
             "name": "list_resources",
             "description": "List all uploaded resources/documents in the current folder.",
-            "parameters": {"type": "object", "properties": {}, "required": []},
-        },
+        }
     },
     {
         "type": "function",
         "function": {
             "name": "generate_summary",
             "description": "Generate a structured document/PDF summary of the project.",
-            "parameters": {"type": "object", "properties": {}, "required": []},
-        },
+        }
     },
     {
         "type": "function",
@@ -99,12 +88,10 @@ TOOLS: list[dict] = [
             "description": "Create a new note in the current folder.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "note_title": {"type": "string"}
-                },
+                "properties": {"note_title": {"type": "string"}},
                 "required": ["note_title"],
-            },
-        },
+            }
+        }
     },
     {
         "type": "function",
@@ -113,12 +100,10 @@ TOOLS: list[dict] = [
             "description": "Delete an existing note by its title.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "note_title": {"type": "string"}
-                },
+                "properties": {"note_title": {"type": "string"}},
                 "required": ["note_title"],
-            },
-        },
+            }
+        }
     },
 ]
 
@@ -156,40 +141,46 @@ def classify_and_route(state: dict) -> dict:
 
     username = state.get("username", "user")
     chat_sys = CHAT_SYSTEM_PROMPT_TEMPLATE.format(USER_ID=username)
-    build = [{"role": "system", "content": f"{SYSTEM_PROMPT}\n\n{chat_sys}"}]
+    sys_msg = f"{SYSTEM_PROMPT}\n\n{chat_sys}"
 
     if state.get("memory_context"):
-        build.append({
-            "role": "system",
-            "content": f"[What you know about {username} — only use if relevant]\n{state['memory_context']}",
-        })
+        sys_msg += f"\n\n[What you know about {username} — only use if relevant]\n{state['memory_context']}"
 
     if state.get("rag_context"):
-        build.append({
-            "role": "system",
-            "content": f"[Retrieved resource context]:\n{state['rag_context']}",
-        })
-    build.extend(messages)
+        sys_msg += f"\n\n[Retrieved resource context]:\n{state['rag_context']}"
+        
+    groq_messages = [{"role": "system", "content": sys_msg}]
+    for m in messages:
+        groq_messages.append({"role": m["role"], "content": m["content"]})
 
-    resp = _groq.chat.completions.create(
-        model=MODEL,
-        messages=build,
-        tools=TOOLS,
-        tool_choice="auto",
-        max_tokens=1024,
-    )
-
-    choice = resp.choices[0]
-    msg    = choice.message
+    try:
+        resp = _groq.chat.completions.create(
+            model=MODEL,
+            messages=groq_messages,
+            tools=TOOLS,
+            tool_choice="auto",
+            temperature=0.1
+        )
+        msg = resp.choices[0].message
+    except Exception as e:
+        error_msg = str(e).lower()
+        if "brave_search" in error_msg or "tool_use_failed" in error_msg:
+            # Catch LLaMA 3.1 hallucinated brave_search and force RAG
+            return {
+                **state,
+                "intent": "rag",
+                "pending_tool": None,
+                "pending_arg": None,
+                "tool_args": {},
+                "final_answer": ""
+            }
+        raise e
 
     # ── Tool-call path ────────────────────────────────────────────────
-    if choice.finish_reason == "tool_calls" and msg.tool_calls:
-        tc        = msg.tool_calls[0]
+    if msg.tool_calls:
+        tc = msg.tool_calls[0]
         tool_name = tc.function.name
-        try:
-            args = json.loads(tc.function.arguments)
-        except Exception:
-            args = {}
+        args = json.loads(tc.function.arguments)
 
         req = TOOL_REQUIRED_ARG.get(tool_name)
 

@@ -37,6 +37,8 @@ class User(Base):
     unique_id  = Column(String(100), unique=True, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     folders    = relationship("Folder", back_populates="owner", cascade="all, delete")
+    chat_history = relationship("ChatHistory", cascade="all, delete", primaryjoin="User.id == ChatHistory.user_id")
+
 
 
 class Folder(Base):
@@ -46,11 +48,13 @@ class Folder(Base):
     description = Column(Text, nullable=True)
     user_id     = Column(Integer, ForeignKey("users.id"), nullable=False)
     created_at  = Column(DateTime, default=datetime.utcnow)
+    is_archived = Column(Boolean, default=False, nullable=False)
     owner       = relationship("User", back_populates="folders")
     resources   = relationship("Resource", back_populates="folder", cascade="all, delete")
     notes       = relationship("Note", back_populates="folder", cascade="all, delete")
     tasks       = relationship("Task", back_populates="folder", cascade="all, delete")
     history     = relationship("ChatHistory", back_populates="folder", cascade="all, delete")
+    external_resources = relationship("ExternalResource", back_populates="folder", cascade="all, delete")
 
 
 class Resource(Base):
@@ -99,6 +103,19 @@ class ChatHistory(Base):
     sources       = Column(Integer, default=0)
     created_at    = Column(DateTime, default=datetime.utcnow)
     folder        = relationship("Folder", back_populates="history")
+
+
+class ExternalResource(Base):
+    __tablename__ = "external_resources"
+    id          = Column(Integer, primary_key=True, index=True)
+    provider    = Column(String(50), nullable=False) # e.g., 'google_drive'
+    external_id = Column(String(255), nullable=False)
+    name        = Column(String(255), nullable=False)
+    mime_type   = Column(String(100), nullable=True)
+    url         = Column(String(1000), nullable=True)
+    folder_id   = Column(Integer, ForeignKey("folders.id"), nullable=False)
+    created_at  = Column(DateTime, default=datetime.utcnow)
+    folder      = relationship("Folder", back_populates="external_resources")
 
 
 def get_db():

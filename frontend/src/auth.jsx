@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { api, saveAuth } from "./api";
 import "./auth.css";
 
@@ -310,6 +310,24 @@ function Auth() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   
+  // Forgot Password States
+  const [showFpModal, setShowFpModal] = useState(false);
+  const [fpStep, setFpStep] = useState(1);
+  const [fpEmail, setFpEmail] = useState("");
+  const [fpOtp, setFpOtp] = useState("");
+  const [fpNewPass, setFpNewPass] = useState("");
+  const [fpLoading, setFpLoading] = useState(false);
+  const [fpMsg, setFpMsg] = useState({ type: "", text: "" });
+  const [fpOtpCountdown, setFpOtpCountdown] = useState(0);
+
+  useEffect(() => {
+    if (fpOtpCountdown <= 0) return;
+    const timer = setTimeout(() => {
+      setFpOtpCountdown(fpOtpCountdown - 1);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [fpOtpCountdown]);
+  
   // Bot States
   const [focusedField, setFocusedField] = useState(null);
   const [hoveredField, setHoveredField] = useState(null);
@@ -383,6 +401,33 @@ function Auth() {
     setHoveredField(null);
   };
 
+  const handleSendFpOtp = async (e) => {
+    if (e) e.preventDefault();
+    if (fpOtpCountdown > 0) return;
+    if (!fpEmail.trim()) return setFpMsg({ type: "error", text: "Please enter your email." });
+    setFpLoading(true); setFpMsg({ type: "", text: "" });
+    try {
+      const res = await api.sendForgotPasswordOtp(fpEmail.trim());
+      setFpStep(2);
+      setFpOtpCountdown(20);
+      const otpText = res.otp_simulated ? ` (Simulated OTP: ${res.otp_simulated})` : "";
+      setFpMsg({ type: "success", text: `OTP sent to your email!${otpText}` });
+    } catch (err) { setFpMsg({ type: "error", text: err.message || "Failed to send OTP." }); }
+    finally { setFpLoading(false); }
+  };
+
+  const handleResetFp = async (e) => {
+    e.preventDefault();
+    if (!fpOtp.trim() || !fpNewPass.trim()) return setFpMsg({ type: "error", text: "Please fill all fields." });
+    setFpLoading(true); setFpMsg({ type: "", text: "" });
+    try {
+      await api.resetPassword(fpEmail.trim(), fpOtp.trim(), fpNewPass);
+      setFpMsg({ type: "success", text: "Password reset successfully!" });
+      setTimeout(() => { setShowFpModal(false); setFpStep(1); setFpEmail(""); setFpOtp(""); setFpNewPass(""); setFpMsg({ type: "", text: "" }); }, 1500);
+    } catch (err) { setFpMsg({ type: "error", text: err.message || "Failed to reset password." }); }
+    finally { setFpLoading(false); }
+  };
+
   return (
     <div className="auth-page">
       <NetworkBackground botMsg={botMsg} eyesClosed={eyesClosed} />
@@ -422,6 +467,12 @@ function Auth() {
           onFocus={() => setFocusedField("password")}
           onBlur={() => setFocusedField(null)}
         />
+
+        {mode === "login" && (
+          <div style={{ width: '100%', textAlign: 'right', marginTop: '-4px', marginBottom: '8px' }}>
+            <span onClick={() => setShowFpModal(true)} style={{ color: '#2b6777', fontSize: '13px', cursor: 'pointer', fontWeight: 500 }}>Forgot Password?</span>
+          </div>
+        )}
 
         {error && <p className="auth-error">{error}</p>}
 
@@ -477,6 +528,93 @@ function Auth() {
           </span>
         </p>
       </div>
+
+      {showFpModal && (
+        <div className="modal-backdrop" onClick={() => setShowFpModal(false)}>
+          <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ width: '400px', padding: '30px', textAlign: 'center' }}>
+            <div className="modal-header">
+              <h3 style={{ margin: 0, color: '#2b6777' }}>Forgot Password</h3>
+              <button className="modal-close" onClick={() => setShowFpModal(false)}>✕</button>
+            </div>
+            <p style={{ fontSize: 14, color: '#666', marginTop: 10, marginBottom: 20 }}>
+              {fpStep === 1 ? "Enter your email to receive an OTP." : "Enter the OTP and your new password."}
+            </p>
+
+            {fpMsg.text && (
+              <p style={{
+                padding: "10px", 
+                borderRadius: "5px", 
+                backgroundColor: fpMsg.type === "error" ? "#fdecea" : "#e9f7ef",
+                color: fpMsg.type === "error" ? "#c0392b" : "#1a5c2e",
+                fontSize: "14px",
+                marginBottom: "20px"
+              }}>
+                {fpMsg.text}
+              </p>
+            )}
+
+            {fpStep === 1 ? (
+              <form onSubmit={handleSendFpOtp} style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
+                <input
+                  style={{ padding: '12px', borderRadius: '8px', border: '1px solid #ccc' }}
+                  type="email"
+                  placeholder="Email Address"
+                  value={fpEmail}
+                  onChange={(e) => setFpEmail(e.target.value)}
+                  disabled={fpLoading}
+                  autoFocus
+                />
+                <button type="submit" disabled={fpLoading || fpOtpCountdown > 0} style={{ padding: '12px', borderRadius: '8px', background: fpOtpCountdown > 0 ? '#a0b6bb' : '#3b8a9f', color: '#fff', border: 'none', fontWeight: 'bold', cursor: fpOtpCountdown > 0 ? 'not-allowed' : 'pointer' }}>
+                  {fpLoading ? "Sending..." : fpOtpCountdown > 0 ? `Resend OTP (${fpOtpCountdown}s)` : "Send OTP"}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleResetFp} style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
+                <input
+                  style={{ padding: '12px', borderRadius: '8px', border: '1px solid #ccc', background: '#f5f5f5' }}
+                  type="email"
+                  value={fpEmail}
+                  disabled
+                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <input
+                    style={{ padding: '12px', borderRadius: '8px', border: '1px solid #ccc' }}
+                    type="text"
+                    placeholder="Enter OTP"
+                    value={fpOtp}
+                    onChange={(e) => setFpOtp(e.target.value)}
+                    disabled={fpLoading}
+                    autoFocus
+                  />
+                  <div style={{ textAlign: 'right', fontSize: '12px', marginTop: '2px' }}>
+                    {fpOtpCountdown > 0 ? (
+                      <span style={{ color: '#888' }}>Resend OTP in {fpOtpCountdown}s</span>
+                    ) : (
+                      <span 
+                        onClick={() => handleSendFpOtp(null)} 
+                        style={{ color: '#2b6777', cursor: 'pointer', fontWeight: 600, textDecoration: 'underline' }}
+                      >
+                        Resend OTP
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <input
+                  style={{ padding: '12px', borderRadius: '8px', border: '1px solid #ccc' }}
+                  type="password"
+                  placeholder="New Password"
+                  value={fpNewPass}
+                  onChange={(e) => setFpNewPass(e.target.value)}
+                  disabled={fpLoading}
+                />
+                <button type="submit" disabled={fpLoading} style={{ padding: '12px', borderRadius: '8px', background: '#509db0', color: '#fff', border: 'none', fontWeight: 'bold', cursor: 'pointer' }}>
+                  {fpLoading ? "Resetting..." : "Reset Password"}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

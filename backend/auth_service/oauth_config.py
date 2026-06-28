@@ -19,8 +19,8 @@ oauth.register(
     client_secret=os.getenv("GOOGLE_CLIENT_SECRET", ""),
     server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
     client_kwargs={
-        "scope": "openid email profile",
-        "timeout": 20.0  # Gives the server-to-server network hop up to 20 seconds to establish
+        "scope": "openid email profile https://www.googleapis.com/auth/drive.readonly",
+        "timeout": 20.0
     },
 )
 

@@ -11,6 +11,7 @@
   display: flex;
   flex-direction: column;
   gap: 0;
+  align-self: stretch;
 }
 
 /* ── Tabs ─────────────────────────────────────────────────────────────────── */
@@ -50,6 +51,8 @@
   border-radius: 0 15px 15px 15px;
   padding: 20px;
   min-height: 500px;
+  display: flex;
+  flex-direction: column;
 }
 
 .section-header {
@@ -504,6 +507,68 @@
 .send_btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* ── Summary Dropdown ─────────────────────────────────────────────────────── */
+.summary-dropdown-container {
+  position: relative;
+  display: inline-block;
+}
+
+.summary-btn.circular {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  background: #3b8a9f;
+  color: white;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  transition: all 0.2s ease;
+}
+
+.summary-btn.circular:hover:not(:disabled) {
+  transform: scale(1.1) rotate(15deg);
+  background: #2b6777;
+}
+
+.summary-dropdown-menu {
+  position: absolute;
+  top: 110%;
+  left: 0;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0;
+  z-index: 100;
+  min-width: 150px;
+  overflow: hidden;
+}
+
+.summary-dropdown-menu button {
+  background: none;
+  border: none;
+  padding: 10px 16px;
+  text-align: left;
+  font-size: 14px;
+  color: #333;
+  cursor: pointer;
+  transition: background 0.15s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.summary-dropdown-menu button:hover {
+  background: #f0f7f9;
+  color: #2b6777;
 }
 
 /* ── Shared ───────────────────────────────────────────────────────────────── */
@@ -1125,4 +1190,42 @@
   align-items: center;
   justify-content: center;
   z-index: 2;
+}
+
+/* ── Nav Profile Avatar Styles ────────────────────────────────────────────── */
+.nav-profile-avatar {
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  object-fit: cover;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  cursor: pointer;
+  display: block;
+}
+
+.nav-profile-avatar:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.4);
+}
+
+.nav-profile-avatar-fallback {
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #52ab98 0%, #2b6777 100%);
+  color: #fff;
+  font-weight: bold;
+  font-size: 18px;
+  transition: transform 0.2s ease, background 0.2s ease;
+  cursor: pointer;
+}
+
+.nav-profile-avatar-fallback:hover {
+  transform: scale(1.05);
+  background: rgba(255, 255, 255, 0.1);
 }

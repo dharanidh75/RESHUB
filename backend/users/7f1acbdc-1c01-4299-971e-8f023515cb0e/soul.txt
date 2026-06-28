@@ -64,3 +64,60 @@
 - No personal events or hobbies are discussed
 - The conversation is focused solely on explaining the RAG pipeline and its components
 
+[Turns drift-2]
+- User asked about "Jarvis".
+
+[Turns drift-2]
+- User attempted to upload a resource for the assistant to explain
+
+[Turns drift-3]
+- User is working on a project focused on freight costs
+
+[Turns drift-3]
+- - Name: Dharani
+- - Job: Not explicitly mentioned
+- - Projects: Not explicitly mentioned
+- - Tech Stack: Rust, FastAPI, Python
+- - OS: Pop!_OS
+- - Pets: Not explicitly mentioned
+
+[Turns drift-3]
+- User is familiar with the RAG pipeline, a natural language processing framework for generating human-like text.
+- User is interested in the Jarvix agent system, but no information is available about it.
+- User is likely a developer or data scientist, given their interest in NLP frameworks and technical concepts.
+- User is likely using Pop!_OS, based on their mention of bash scripts, apt, and NVIDIA drivers.
+- User's tech stack includes Rust, FastAPI, and Python.
+- User has pets named Olwen the owl and Rosie the rabbit.
+
+[Turns drift-3]
+- - User's name is Dharani.
+- - User is interested in the RAG pipeline, a natural language processing framework.
+- - RAG pipeline has three components: retriever, processor/reader, and generator.
+- - User's story features a cat, dog, and bird, with characters named Whiskers, Duke, and Skye.
+- - User likely uses Pop!_OS, inferred from mentions of bash scripts, apt, and NVIDIA drivers.
+- - User's tech stack includes Rust, FastAPI, and Python.
+
+[Turns drift-3]
+- - User's name is Dharani.
+- - User is interested in the RAG pipeline, a natural language processing framework.
+- - RAG pipeline has three components: retriever, processor/reader, and generator.
+- - User's story features a cat, dog, and bird, with characters named Whiskers, Duke, and Skye.
+- - User likely uses Pop!_OS, inferred from mentions of bash scripts, apt, and NVIDIA drivers.
+- - User's tech stack includes Rust, FastAPI, and Python.
+
+[Turns drift-3]
+- - User's name is Dharani.
+- - User is interested in the RAG pipeline, a natural language processing framework.
+- - RAG pipeline has three components: retriever, processor/reader, and generator.
+- - User's tech stack includes Rust, FastAPI, and Python.
+- - User uses Pop!_OS, as inferred from mentions of bash scripts, apt, and NVIDIA drivers.
+- - User has a cat and a dog named Whiskers, Duke, and Skye, and also has a bird.
+
+[Turns drift-2]
+- User is likely a developer or programmer, as they asked about the "jarvis agent system" and the conversation involves technical topics.
+- User uses Pop!_OS, as they mention bash scripts, apt, and NVIDIA drivers in a terminal.
+- User's tech stack includes Rust, FastAPI, and Python.
+- User is working on a project, but the project name is not specified.
+- User has a pet, but the type of pet is not mentioned.
+- User's interests include electronic and experimental music, as they mention the band "The Hellp".
+

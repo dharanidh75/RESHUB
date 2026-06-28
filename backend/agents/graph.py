@@ -11,7 +11,7 @@ from functools import lru_cache
 from typing import Annotated, Any, Literal, Optional
 from typing_extensions import TypedDict
 from dotenv import load_dotenv
-from duckduckgo_search import DDGS
+from ddgs import DDGS
 from groq import Groq
 from langgraph.graph import END, START, StateGraph
 
@@ -23,7 +23,7 @@ load_dotenv()
 
 # Groq Client & Model Config
 _groq = Groq(api_key=os.getenv("GROQ_API_KEY"))
-MODEL = "llama-3.3-70b-versatile"
+MODEL = "llama-3.1-8b-instant"
 
 # ─── STATE SCHEMA ─────────────────────────────────────────────
 
@@ -234,13 +234,15 @@ def _generate_summary(db, folder_id: Optional[int], state: AgentState) -> dict:
         "5. If insufficient data, summarize what IS available and note what's missing."
     )
 
+    from groq import Groq
+    _groq = Groq(api_key=os.getenv("GROQ_API_KEY"))
     resp = _groq.chat.completions.create(
         model=MODEL,
         messages=[
             {"role": "system", "content": "You are a ResHub assistant. Analyze only the provided resources. Do not generate default or fabricated content."},
-            {"role": "user",   "content": summary_prompt},
+            {"role": "user", "content": summary_prompt}
         ],
-        max_tokens=1200,
+        max_tokens=1200
     )
 
     summary_text = resp.choices[0].message.content.strip()
@@ -269,6 +271,7 @@ def web_search_node(state: AgentState) -> AgentState:
     query = state["user_message"]
     results = []
     try:
+        from ddgs import DDGS
         with DDGS() as ddgs:
             for r in ddgs.text(query, max_results=5):
                 results.append(f"**{r['title']}**: {r['body']}")
@@ -345,7 +348,7 @@ def run_graph(
     Main entry point for the chat router, integrated with user memory.
     """
     # 1. Initialize user memory
-    memory = UserMemory(user_unique_id, _groq, MODEL)
+    memory = UserMemory(user_unique_id, None, MODEL) # Memory handled natively or passed without genai
     buffer = memory.load_buffer()
 
     # 2. Topic drift check
@@ -381,8 +384,25 @@ def run_graph(
         "agent_result":   None,
     }
 
-    final = agent_graph.invoke(initial)
-    intent = final["intent"]
+    try:
+        final = agent_graph.invoke(initial)
+        intent = final["intent"]
+    except Exception as e:
+        error_msg = str(e)
+        if "429" in error_msg:
+            err_text = "⚠️ Groq API rate limit reached. Please wait a moment before trying again."
+        else:
+            err_text = f"⚠️ An error occurred while processing your request: {error_msg}"
+        
+        async def err_stream():
+            yield err_text
+        
+        return {
+            "stream": err_stream(),
+            "final_answer": err_text,
+            "intent": "error",
+            "agent_result": None
+        }
 
     async def stream_generator():
         if intent in ["rag", "greeting", "pending"] and not final.get("agent_result"):
@@ -393,22 +413,41 @@ def run_graph(
                 build.append({"role": "system", "content": f"[What you know about {username}]\n{memory_context}"})
             if rag_context:
                 build.append({"role": "system", "content": f"[Retrieved resource context]:\n{rag_context}"})
+            
+            if folder_id:
+                from database import Resource
+                resources = db.query(Resource).filter(Resource.folder_id == folder_id).all()
+                file_list = ", ".join([r.filename for r in resources]) if resources else "None"
+                build.append({"role": "system", "content": f"[Uploaded Files in Workspace]: {file_list}. (These are the only project resources you should discuss if asked about resources.)"})
+
             for turn in history:
                 build.append(turn)
+            
+            build.append({"role": "user", "content": user_message})
 
             from groq import AsyncGroq
             import os
             async_client = AsyncGroq(api_key=os.getenv("GROQ_API_KEY"))
-
-            stream = await async_client.chat.completions.create(
-                model=MODEL,
-                messages=build,
-                stream=True,
-                max_tokens=1024
-            )
+            
+            try:
+                stream = await async_client.chat.completions.create(
+                    model=MODEL,
+                    messages=build,
+                    max_tokens=1024,
+                    stream=True
+                )
+            except Exception as e:
+                err_text = "⚠️ Groq API error during streaming."
+                async def err_fallback():
+                    yield err_text
+                stream = err_fallback()
+                
             reply_acc = ""
             async for chunk in stream:
-                token = chunk.choices[0].delta.content or ""
+                if isinstance(chunk, str):
+                    token = chunk
+                else:
+                    token = chunk.choices[0].delta.content or ""
                 if token:
                     reply_acc += token
                     yield token
