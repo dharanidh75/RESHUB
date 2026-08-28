@@ -88,32 +88,47 @@ export function ConfirmBox({ question, options, onSelect, onCancel }) {
   );
 }
 
+import { auth } from "./firebase";
+import { onAuthStateChanged } from "firebase/auth";
+
 /* ── Protected & Public Route Guards ──────────────────────────────────────── */
 
-// FIXED: Clean redirect route guard. Evaluates status synchronously during render.
-function ProtectedRoute({ children }) {
-  return isLoggedIn() ? children : <Navigate to="/auth" replace />;
+function ProtectedRoute({ children, user }) {
+  return user ? children : <Navigate to="/auth" replace />;
 }
 
-// OPTIONAL OPTIMIZATION: If already logged in, bounce them away from /auth straight to home
-function PublicRoute({ children }) {
-  return !isLoggedIn() ? children : <Navigate to="/" replace />;
+function PublicRoute({ children, user }) {
+  return !user ? children : <Navigate to="/" replace />;
 }
 
 /* ── App ──────────────────────────────────────────────────────────────────── */
 function App() {
+  const [user, setUser] = useState(undefined);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  if (user === undefined) {
+    return (
+      <div style={{ height: "100vh", display: "flex", justifyContent: "center", alignItems: "center" }}>
+        <span className="btn-spinner btn-spinner--dark" style={{ width: 40, height: 40 }} />
+      </div>
+    );
+  }
+
   return (
     <Routes>
-      {/* Protects the /auth page so logged in users don't accidentally see it again */}
-      <Route path="/auth" element={<PublicRoute><Auth /></PublicRoute>} />
-      {/* OAuth callback — Auth component reads token from query params and redirects */}
-      {/* OAuth callback — Auth component reads token from query params and redirects */}
-      <Route path="/auth/callback" element={<Auth />} />
+      <Route path="/auth" element={<PublicRoute user={user}><Auth /></PublicRoute>} />
+      <Route path="/auth/callback" element={<Navigate to="/" replace />} />
 
       {/* Protected Workspace Layouts */}
-      <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
-      <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-      <Route path="/project_folder/:folderId" element={<ProtectedRoute><ProjectFolder /></ProtectedRoute>} />
+      <Route path="/" element={<ProtectedRoute user={user}><Home /></ProtectedRoute>} />
+      <Route path="/profile" element={<ProtectedRoute user={user}><Profile /></ProtectedRoute>} />
+      <Route path="/project_folder/:folderId" element={<ProtectedRoute user={user}><ProjectFolder /></ProtectedRoute>} />
 
       {/* Fallback Catch-All Route */}
       <Route path="*" element={<Navigate to="/" replace />} />

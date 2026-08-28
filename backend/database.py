@@ -30,13 +30,14 @@ Base = declarative_base()
 
 class User(Base):
     __tablename__ = "users"
-    id         = Column(Integer, primary_key=True, index=True)
-    username   = Column(String(100), unique=True, nullable=False)
-    email      = Column(String(150), unique=True, nullable=False)
-    hashed_pw  = Column(String(255), nullable=False)
-    unique_id  = Column(String(100), unique=True, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    folders    = relationship("Folder", back_populates="owner", cascade="all, delete")
+    id           = Column(Integer, primary_key=True, index=True)
+    firebase_uid = Column(String(255), unique=True, nullable=True)
+    username     = Column(String(100), unique=False, nullable=False) # Not unique because multiple users might have same display name in Google
+    email        = Column(String(150), unique=True, nullable=False)
+    hashed_pw    = Column(String(255), nullable=True)
+    unique_id    = Column(String(100), unique=True, nullable=True)
+    created_at   = Column(DateTime, default=datetime.utcnow)
+    folders      = relationship("Folder", back_populates="owner", cascade="all, delete")
     chat_history = relationship("ChatHistory", cascade="all, delete", primaryjoin="User.id == ChatHistory.user_id")
 
 

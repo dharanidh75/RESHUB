@@ -1,56 +1,26 @@
-/**
- * api.js — UPGRADED
- * =================
- * Changes from original:
- *   - getOrCreateSessionId(): persists session_id per scope in sessionStorage
- *     (tab-scoped, survives page refreshes, new session on new tab = clean context)
- *   - api.chat() and api.globalChat() now auto-inject the correct session_id
- *     — callers no longer need to pass sessionId manually (backward-compatible)
- *   - All other code is unchanged
- */
+import { auth } from "./firebase";
 
 const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
-const PUBLIC_PATHS = ["/auth/register", "/auth/login"];
-
-function getToken() { return localStorage.getItem("reshub_token"); }
-function getTokenExpiry() { return localStorage.getItem("reshub_token_expiry"); }
-function isTokenExpired() {
-  const expiry = getTokenExpiry();
-  return !expiry || Date.now() > parseInt(expiry, 10);
+async function getToken() {
+  if (auth.currentUser) {
+    return await auth.currentUser.getIdToken(true); // Force refresh if needed
+  }
+  return null;
 }
-
-export function saveAuth(token, username, userId) {
-  const expiry = Date.now() + 7 * 24 * 60 * 60 * 1000;
-  localStorage.setItem("reshub_token", token);
-  localStorage.setItem("reshub_user", username);
-  localStorage.setItem("reshub_uid", userId);
-  localStorage.setItem("reshub_token_expiry", String(expiry));
-}
-
-export function clearAuth() {
-  ["reshub_token", "reshub_user", "reshub_uid", "reshub_token_expiry"]
-    .forEach((k) => localStorage.removeItem(k));
-}
-
-export function getUsername() { return localStorage.getItem("reshub_user"); }
 
 export function isLoggedIn() {
-  const token = getToken();
-  if (!token) return false;
-  if (isTokenExpired()) { clearAuth(); return false; }
-  return true;
+  return !!auth.currentUser;
 }
 
-function redirectToAuth() { clearAuth(); window.location.replace("/auth"); }
+function redirectToAuth() { window.location.replace("/auth"); }
 
 async function request(method, path, body = null, isFormData = false) {
-  const isPublic = PUBLIC_PATHS.some((p) => path.startsWith(p));
-  if (!isPublic && !isLoggedIn()) { redirectToAuth(); throw new Error("Not authenticated"); }
+  const token = await getToken();
+  if (!token) { redirectToAuth(); throw new Error("Not authenticated"); }
 
   const headers = {};
-  const token = getToken();
-  if (token && !isPublic) headers["Authorization"] = `Bearer ${token}`;
+  headers["Authorization"] = `Bearer ${token}`;
   if (body && !isFormData) headers["Content-Type"] = "application/json";
 
   const res = await fetch(BASE + path, {
@@ -67,9 +37,8 @@ async function request(method, path, body = null, isFormData = false) {
   return res.json();
 }
 
-// Raw fetch for blob (file download)
 async function requestBlob(path, method = "GET") {
-  const token = getToken();
+  const token = await getToken();
   const res = await fetch(BASE + path, {
     method,
     headers: { Authorization: `Bearer ${token}` },
@@ -79,7 +48,7 @@ async function requestBlob(path, method = "GET") {
 }
 
 async function requestStream(method, path, body, onChunk, onMetadata, onStatus) {
-  const token = getToken();
+  const token = await getToken();
   const headers = {
     "Content-Type": "application/json",
   };
@@ -130,10 +99,6 @@ async function requestStream(method, path, body, onChunk, onMetadata, onStatus) 
 }
 
 // ── Session ID management (Principle 4) ──────────────────────────────────────
-// sessionStorage is tab-scoped and survives page refreshes within the same tab.
-// A new tab starts a fresh session (clean conversation context).
-// Key format: "reshub_session_folder_<id>" or "reshub_session_global"
-
 function getOrCreateSessionId(scopeKey) {
   const storageKey = `reshub_session_${scopeKey}`;
   let id = sessionStorage.getItem(storageKey);
@@ -146,40 +111,13 @@ function getOrCreateSessionId(scopeKey) {
   return id;
 }
 
-// ── API surface (unchanged except chat methods) ───────────────────────────────
+// ── API surface ───────────────────────────────
 
 export const api = {
-  // Auth
-  register: (username, email, password) =>
-    request("POST", "/auth/register", { username, email, password }),
-  login: async (email, password) => {
-    const form = new URLSearchParams();
-    form.append("username", email);
-    form.append("password", password);
-    const res = await fetch(BASE + "/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: form,
-    });
-    if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.detail || "Login failed"); }
-    return res.json();
-  },
-
   // Profile
   getProfile:    ()     => request("GET", "/auth/me"),
   updateProfile: (data) => request("PUT", "/auth/me", data),
 
-  // OTP and email updates
-  sendEmailOtp: (new_email) => request("POST", "/auth/email-otp/send", { new_email }),
-  verifyEmailOtp: (otp, new_email) => request("POST", "/auth/email-otp/verify", { otp, new_email }),
-  
-  // Forgot Password
-  sendForgotPasswordOtp: (email) => request("POST", "/auth/forgot-password/send-otp", { email }),
-  resetPassword: (email, otp, new_password) => request("POST", "/auth/forgot-password/reset", { email, otp, new_password }),
-
-  // Change Password
-  changePassword: (current_password, new_password) => request("POST", "/auth/change-password", { current_password, new_password }),
-  
   // Profile Picture
   uploadProfilePic: (file) => {
     const fd = new FormData();
@@ -187,10 +125,8 @@ export const api = {
     return request("POST", "/auth/profile-pic", fd, true);
   },
   deleteProfilePic: () => request("DELETE", "/auth/profile-pic"),
-  deleteAccount: (password) => request("POST", "/auth/delete-account", { password }),
+  deleteAccount: () => request("POST", "/auth/delete-account"), // Password removed
   getProfilePicUrl: (userId) => `${BASE}/auth/profile-pic/${userId}`,
-
-
 
   // Folders
   getFolders:   ()           => request("GET", "/folders/"),
@@ -224,7 +160,7 @@ export const api = {
   updateTask: (folderId, taskId, data)   => request("PUT", `/folders/${folderId}/tasks/${taskId}`, data),
   deleteTask: (folderId, taskId)         => request("DELETE", `/folders/${folderId}/tasks/${taskId}`),
 
-  // Chat — session_id auto-injected from sessionStorage (Principle 4)
+  // Chat
   chat: (folderId, message, sessionId, onChunk, onMetadata, onStatus) =>
     requestStream(
       "POST",
@@ -264,7 +200,7 @@ export const api = {
   deleteGlobalSession: (sessionId)                    =>
     request("DELETE", `/history/global/${sessionId}`),
 
-  // Document generation — triggers download
+  // Document generation
   downloadDocument: async (folderId, fmt = "docx") => {
     const blob = await requestBlob(`/folders/${folderId}/generate-document/?fmt=${fmt}`, "POST");
     return blob;
@@ -272,7 +208,4 @@ export const api = {
 
   // Folder stats
   getFolderStats: (folderId) => request("GET", `/folders/${folderId}/stats/`),
-
-  // OAuth — returns full URL to redirect to for provider login
-  getOAuthUrl: (provider) => `${BASE}/auth/${provider}`,
 };

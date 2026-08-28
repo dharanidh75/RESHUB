@@ -1,125 +1,112 @@
 import os
 import threading
-from datetime import datetime, timedelta
-from dotenv import load_dotenv
+import uuid
 from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
-import bcrypt
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from cachetools import TTLCache
 from sqlalchemy.orm import Session
 from database import get_db, User
+from firebase_admin import auth
 
-load_dotenv()
-
-SECRET_KEY     = os.getenv("SECRET_KEY", "changeme")
-ALGORITHM      = os.getenv("ALGORITHM", "HS256")
-EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 10080))
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+security = HTTPBearer()
 
 # ── User cache ────────────────────────────────────────────────────────────────
-# Cache only the user's base payload fields (id, username, email, bio) as a dict.
-# This achieves a TRUE zero-DB-hit cache for protected routes while cleanly 
-# bypassing DetachedInstanceError.
 _user_profile_cache: TTLCache = TTLCache(maxsize=500, ttl=300)
 _cache_lock = threading.Lock()
 
-
 class CachedUser:
-    """
-    A lightweight wrapper that acts like an object.
-    Allows dict keys to be read as attributes (e.g., user.id instead of user['id']).
-    """
     def __init__(self, data: dict):
         self.__dict__.update(data)
 
-
-def _get_cached_user(user_id: int, db: Session) -> User | dict | None:
-    """
-    Returns a cached dictionary representing the user if present.
-    If missing, fetches from DB, caches a clean dictionary, and returns the ORM object.
-    """
+def _get_cached_user(firebase_uid: str, db: Session) -> User | dict | None:
     with _cache_lock:
-        cached_data = _user_profile_cache.get(user_id)
+        cached_data = _user_profile_cache.get(firebase_uid)
 
     if cached_data is not None:
         if cached_data is False:
             return None
         return cached_data
 
-    user = db.query(User).filter(User.id == user_id).first()
+    user = db.query(User).filter(User.firebase_uid == firebase_uid).first()
     
     with _cache_lock:
         if user:
-            # ── ADDED unique_id HERE ──────────────────────────────────────────
-            _user_profile_cache[user_id] = {
+            _user_profile_cache[firebase_uid] = {
                 "id": user.id,
+                "firebase_uid": user.firebase_uid,
                 "username": user.username,
                 "email": user.email,
-                "unique_id": user.unique_id,  # <-- Added this so chat.py stops crashing!
+                "unique_id": user.unique_id,
                 "bio": getattr(user, "bio", None)
             }
             return user
         else:
-            _user_profile_cache[user_id] = False
+            _user_profile_cache[firebase_uid] = False
             return None
 
-def invalidate_user_cache(user_id: int):
-    """Call this after any profile update so stale data isn't served."""
+def invalidate_user_cache(firebase_uid: str):
     with _cache_lock:
-        _user_profile_cache.pop(user_id, None)
-
-
-# ── Password hashing ──────────────────────────────────────────────────────────
-_BCRYPT_ROUNDS = 10
-
-
-def hash_password(password: str) -> str:
-    return bcrypt.hashpw(
-        password.encode("utf-8"),
-        bcrypt.gensalt(rounds=_BCRYPT_ROUNDS)
-    ).decode("utf-8")
-
-
-def verify_password(plain: str, hashed: str) -> bool:
-    # Safe check: if user signed up via OAuth, hashed_pw might be empty or null
-    if not hashed:
-        return False
-    return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
-
-
-# ── JWT ───────────────────────────────────────────────────────────────────────
-
-def create_access_token(data: dict) -> str:
-    to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(minutes=EXPIRE_MINUTES)
-    to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+        _user_profile_cache.pop(firebase_uid, None)
 
 
 def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db),
 ) -> User | CachedUser:
-    credentials_exception = HTTPException(
+    token = credentials.credentials
+    auth_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
+    
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id: str = payload.get("sub")
-        if user_id is None:
-            raise credentials_exception
-    except JWTError:
-        raise credentials_exception
+        # Verify the Firebase ID token
+        decoded_token = auth.verify_id_token(token)
+        firebase_uid = decoded_token.get("uid")
+        email = decoded_token.get("email")
+        name = decoded_token.get("name", email.split('@')[0])
+    except Exception as e:
+        print(f"Firebase token verification failed: {e}")
+        raise auth_exception
 
-    user = _get_cached_user(int(user_id), db)
+    user = _get_cached_user(firebase_uid, db)
+    
+    # Auto-Sync: If user holds a valid Firebase token but isn't in DB, create them!
     if user is None:
-        raise credentials_exception
-        
-    # If it's a dict coming from the TTL cache, wrap it to safely support dot-notation attribute access
+        try:
+            # Check if email exists to avoid unique constraint violation if they somehow changed firebase_uid
+            existing_user = db.query(User).filter(User.email == email).first()
+            if existing_user:
+                existing_user.firebase_uid = firebase_uid
+                db.commit()
+                db.refresh(existing_user)
+                user = existing_user
+            else:
+                user = User(
+                    firebase_uid=firebase_uid,
+                    username=name,
+                    email=email,
+                    unique_id=str(uuid.uuid4())
+                )
+                db.add(user)
+                db.commit()
+                db.refresh(user)
+            
+            # Cache the newly synced user
+            with _cache_lock:
+                _user_profile_cache[firebase_uid] = {
+                    "id": user.id,
+                    "firebase_uid": user.firebase_uid,
+                    "username": user.username,
+                    "email": user.email,
+                    "unique_id": user.unique_id,
+                    "bio": getattr(user, "bio", None)
+                }
+        except Exception as e:
+            print(f"Failed to auto-sync Firebase user to DB: {e}")
+            raise auth_exception
+            
     if isinstance(user, dict):
         return CachedUser(user)
         

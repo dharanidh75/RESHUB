@@ -1,11 +1,14 @@
 import os
+import base64
+import json
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from database import create_tables
 from routers import auth_router, folders, resources, notes, tasks, chat, history
 from routers import document, drive_router
-from auth_service.oauth_router import router as oauth_router
+import firebase_admin
+from firebase_admin import credentials
 
 app = FastAPI(title="ResHub API", version="3.0.0")
 
@@ -39,6 +42,31 @@ def ping():
 async def startup():
     create_tables()
     print("✅ DB tables ready")
+
+    # Firebase Admin Initialization
+    try:
+        firebase_cert_path = os.getenv("FIREBASE_SERVICE_ACCOUNT_PATH")
+        firebase_cert_b64 = os.getenv("FIREBASE_SERVICE_ACCOUNT_B64")
+        if firebase_cert_path and os.path.exists(firebase_cert_path):
+            cred = credentials.Certificate(firebase_cert_path)
+            firebase_admin.initialize_app(cred)
+            print("✅ Firebase Admin initialized (from path)")
+        elif firebase_cert_b64:
+            cert_json = json.loads(base64.b64decode(firebase_cert_b64).decode("utf-8"))
+            cred = credentials.Certificate(cert_json)
+            firebase_admin.initialize_app(cred)
+            print("✅ Firebase Admin initialized (from base64 env)")
+        else:
+            # Fallback to default credentials (works in some cloud environments)
+            try:
+                firebase_admin.initialize_app()
+                print("✅ Firebase Admin initialized (default credentials)")
+            except Exception as e:
+                print(f"⚠️ Warning: Could not initialize Firebase Admin automatically: {e}")
+    except ValueError:
+        print("✅ Firebase Admin already initialized.")
+    except Exception as e:
+        print(f"❌ Firebase Admin initialization failed: {e}")
 
     # Safe migrations
     try:
@@ -78,6 +106,30 @@ async def startup():
             except Exception:
                 pass
 
+            # 🚀 NEW: Add firebase_uid to users
+            try:
+                conn.execute(__import__("sqlalchemy").text("ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(255) UNIQUE NULL"))
+                conn.commit()
+                print("✅ Migrated: users.firebase_uid added")
+            except Exception:
+                pass
+
+            # 🚀 NEW: Make hashed_pw nullable (MySQL syntax)
+            try:
+                conn.execute(__import__("sqlalchemy").text("ALTER TABLE users MODIFY hashed_pw VARCHAR(255) NULL"))
+                conn.commit()
+                print("✅ Migrated: users.hashed_pw nullable (MySQL)")
+            except Exception:
+                pass
+
+            # 🚀 NEW: Make hashed_pw nullable (PostgreSQL syntax)
+            try:
+                conn.execute(__import__("sqlalchemy").text("ALTER TABLE users ALTER COLUMN hashed_pw DROP NOT NULL"))
+                conn.commit()
+                print("✅ Migrated: users.hashed_pw nullable (PostgreSQL)")
+            except Exception:
+                pass
+
             # Backfill existing users with unique_ids
             try:
                 import uuid
@@ -109,7 +161,6 @@ async def startup():
 
 
 app.include_router(auth_router.router)
-app.include_router(oauth_router)
 app.include_router(folders.router)
 app.include_router(resources.router)
 app.include_router(notes.router)

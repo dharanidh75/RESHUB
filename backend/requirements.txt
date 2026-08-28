@@ -32,3 +32,4 @@ rank_bm25==0.2.2
 psycopg2-binary==2.9.10
 reportlab==4.2.0
 pymysql==1.1.0
+firebase-admin==6.5.0

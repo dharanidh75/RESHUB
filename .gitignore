@@ -33,3 +33,6 @@ frontend/dist/
 *.log
 newrelic.ini
 railway-deploy-patch.tar.gz
+
+# Firebase Service Account
+serviceAccountKey.json
