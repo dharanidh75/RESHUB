@@ -4,10 +4,8 @@ import { Route, Routes, Link, useNavigate, Navigate } from "react-router-dom";
 import Profile from "./profile";
 import ProjectFolder from "./project_folder";
 import Auth from "./auth";
-import p_logo from "./assets/profile_logo.png";
-import folder_b from "./assets/folder_b.png";
 import trash_b from "./assets/trash_bin.png";
-import { api, isLoggedIn, getUsername, clearAuth } from "./api";
+import { api, isLoggedIn } from "./api";
 import { v4 as uuidv4 } from "uuid";
 import "./App.css";
 import "./loading.css";
@@ -124,21 +122,22 @@ function App() {
 }
 
 /* ── FlyingClone Component ────────────────────────────────────────────────── */
+import { useMemo } from "react";
+
 function FlyingClone({ data, onComplete }) {
   const { name, type, startX, startY, width, height } = data;
-  const [target, setTarget] = useState(null);
 
-  useEffect(() => {
+  const target = useMemo(() => {
     const targetId = type === "delete" ? "dashboard-trash-bin" : "dashboard-archive-btn";
     const targetEl = document.getElementById(targetId);
     if (targetEl) {
       const r = targetEl.getBoundingClientRect();
-      setTarget({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     } else {
-      setTarget({
+      return {
         x: window.innerWidth * (type === "delete" ? 0.9 : 0.1),
         y: window.innerHeight * 0.88,
-      });
+      };
     }
   }, [type]);
 
@@ -238,8 +237,6 @@ function Home() {
   const [archiveState, setArchiveState] = useState("idle"); // "idle" | "pulse"
   const [confirmDelete, setConfirmDelete] = useState(null); // folder object to confirm deletion
   const [toastEl, showToast] = useToast();
-  const navigate = useNavigate();
-
   const [profile, setProfile] = useState(null);
 
   // Close context menu on click outside
@@ -633,7 +630,7 @@ function AnimatedFolder() {
 }
 
 /* ── HomeChatbot ──────────────────────────────────────────────────────────── */
-function HomeChatbot({ folders, setFolders, showToast }) {
+function HomeChatbot({ folders, setFolders }) {
   const navigate = useNavigate();
 
   const [query, setQuery] = useState("");

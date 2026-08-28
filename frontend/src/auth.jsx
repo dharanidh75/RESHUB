@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import * as THREE from "three";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { api, saveAuth } from "./api";
 import "./auth.css";
@@ -42,135 +43,115 @@ const StickyNote = () => (
   </div>
 );
 
-// ── Cute 3D Standing Robot Character ───────────────────────────────────────────
-const RobotCharacter = ({ eyesClosed }) => (
-  <svg viewBox="0 0 200 240" style={{ width: 180, height: 216, overflow: 'visible', filter: 'drop-shadow(0 12px 16px rgba(0,0,0,0.12))' }}>
-    <defs>
-      {/* Cyan-tinted ambient white gloss to perfectly match the auth-page background */}
-      <linearGradient id="white-gloss" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#ffffff" />
-        <stop offset="50%" stopColor="#dce8f0" />
-        <stop offset="100%" stopColor="#b4cadb" />
-      </linearGradient>
+const RobotCharacter = ({ eyesClosed }) => {
+  const mountRef = useRef(null);
+  
+  useEffect(() => {
+    if (!mountRef.current) return;
+    
+    // Scene setup
+    const scene = new THREE.Scene();
+    
+    // Camera
+    const camera = new THREE.PerspectiveCamera(45, 180 / 216, 0.1, 1000);
+    camera.position.z = 5;
+    
+    // Renderer
+    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    renderer.setSize(180, 216);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    mountRef.current.appendChild(renderer.domElement);
+    
+    // Geometry & Material
+    const geometry = new THREE.IcosahedronGeometry(1.2, 1);
+    const material = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      metalness: 0.1,
+      roughness: 0.4,
+      transmission: 0.9,
+      thickness: 1.5,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.1,
+      ior: 1.5
+    });
+    
+    const botCore = new THREE.Mesh(geometry, material);
+    scene.add(botCore);
+    
+    // Inner glowing core
+    const innerGeo = new THREE.OctahedronGeometry(0.5, 0);
+    const innerMat = new THREE.MeshBasicMaterial({ 
+      color: 0xf6e05e, 
+      wireframe: true,
+      transparent: true,
+      opacity: 0.8
+    });
+    const innerCore = new THREE.Mesh(innerGeo, innerMat);
+    botCore.add(innerCore);
+    
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+    scene.add(ambientLight);
+    
+    const pointLight = new THREE.PointLight(0xa6c8df, 2, 10);
+    pointLight.position.set(2, 3, 4);
+    scene.add(pointLight);
+    
+    const backLight = new THREE.PointLight(0x52ab98, 2, 10);
+    backLight.position.set(-2, -3, -4);
+    scene.add(backLight);
+    
+    // Animation loop
+    let animationFrameId;
+    let time = 0;
+    
+    const renderLoop = () => {
+      time += 0.01;
       
-      {/* Sleek visor with a deep cyan/teal tint */}
-      <linearGradient id="visor-gloss" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#2c3742" />
-        <stop offset="50%" stopColor="#12171c" />
-        <stop offset="100%" stopColor="#05080a" />
-      </linearGradient>
+      // Floating animation
+      botCore.position.y = Math.sin(time * 2) * 0.2;
       
-      {/* Dark mechanical joints matching the ResHub primary dark teal */}
-      <linearGradient id="dark-joint" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#2b6777" />
-        <stop offset="100%" stopColor="#153b47" />
-      </linearGradient>
-
-      {/* Radiant yellow eye glow */}
-      <radialGradient id="eye-glow" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stopColor="#ffffff" />
-        <stop offset="20%" stopColor="#fffacd" />
-        <stop offset="60%" stopColor="#f6e05e" />
-        <stop offset="100%" stopColor="transparent" />
-      </radialGradient>
-    </defs>
-
-    {/* Shadow */}
-    <ellipse cx="100" cy="235" rx="45" ry="8" fill="rgba(0,0,0,0.15)" />
-
-    {/* Ears */}
-    {/* Left Ear */}
-    <path d="M 40 80 Q 25 90 40 110" stroke="#f6e05e" strokeWidth="6" fill="none" strokeLinecap="round" />
-    <path d="M 40 75 Q 15 90 40 115" stroke="url(#white-gloss)" strokeWidth="12" fill="none" strokeLinecap="round" />
-    {/* Right Ear */}
-    <path d="M 160 80 Q 175 90 160 110" stroke="#f6e05e" strokeWidth="6" fill="none" strokeLinecap="round" />
-    <path d="M 160 75 Q 185 90 160 115" stroke="url(#white-gloss)" strokeWidth="12" fill="none" strokeLinecap="round" />
-
-    {/* Head */}
-    <ellipse cx="100" cy="85" rx="72" ry="62" fill="url(#white-gloss)" />
-
-    {/* Visor */}
-    <path d="M 48 75 Q 100 55 152 75 Q 158 110 135 125 Q 100 135 65 125 Q 42 110 48 75 Z" fill="url(#visor-gloss)" />
-    {/* Visor Specular Reflection */}
-    <path d="M 54 74 Q 100 58 146 74 Q 120 68 80 68 Q 62 70 54 74 Z" fill="rgba(255,255,255,0.2)" />
-
-    {/* Eyes */}
-    {!eyesClosed && (
-      <>
-        <circle cx="78" cy="95" r="13" fill="url(#eye-glow)" />
-        <circle cx="78" cy="95" r="5" fill="#fff" />
-        
-        <circle cx="122" cy="95" r="13" fill="url(#eye-glow)" />
-        <circle cx="122" cy="95" r="5" fill="#fff" />
-      </>
-    )}
-
-    {/* Neck */}
-    <path d="M 85 140 L 115 140 L 110 152 L 90 152 Z" fill="url(#dark-joint)" />
-
-    {/* Torso */}
-    <path d="M 75 145 Q 100 140 125 145 Q 140 185 100 195 Q 60 185 75 145 Z" fill="url(#white-gloss)" />
-    <circle cx="115" cy="165" r="2.5" fill="rgba(43, 103, 119, 0.4)" />
-
-    {/* Legs */}
-    {/* Left Leg */}
-    <circle cx="80" cy="190" r="12" fill="url(#dark-joint)" />
-    <line x1="80" y1="190" x2="75" y2="220" stroke="url(#white-gloss)" strokeWidth="18" strokeLinecap="round" />
-    <path d="M 62 220 Q 75 210 88 220 Q 88 232 75 232 Q 62 232 62 220 Z" fill="url(#white-gloss)" />
-    <path d="M 64 228 L 86 228 L 82 235 L 68 235 Z" fill="url(#dark-joint)" />
-
-    {/* Right Leg */}
-    <circle cx="120" cy="190" r="12" fill="url(#dark-joint)" />
-    <line x1="120" y1="190" x2="125" y2="220" stroke="url(#white-gloss)" strokeWidth="18" strokeLinecap="round" />
-    <path d="M 112 220 Q 125 210 138 220 Q 138 232 125 232 Q 112 232 112 220 Z" fill="url(#white-gloss)" />
-    <path d="M 114 228 L 136 228 L 132 235 L 118 235 Z" fill="url(#dark-joint)" />
-
-    {/* Arms */}
-    {/* Left Arm */}
-    <g style={{ 
-      transformOrigin: "55px 155px", 
-      transition: "transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)", 
-      transform: eyesClosed ? "translate(-8px, -15px) rotate(-160deg)" : "rotate(0deg)" 
-    }}>
-      <circle cx="55" cy="155" r="14" fill="url(#dark-joint)" />
-      <path d="M 45 155 A 14 14 0 0 1 65 155 Z" fill="url(#white-gloss)" />
-      <path d="M 50 160 L 40 185 A 8 8 0 0 0 55 190 L 60 160 Z" fill="url(#white-gloss)" />
-      <circle cx="45" cy="190" r="8" fill="url(#dark-joint)" />
-      <path d="M 40 190 L 35 210 A 5 5 0 0 0 45 210 L 50 190 Z" fill="url(#white-gloss)" />
+      // Rotation
+      botCore.rotation.y += 0.005;
+      botCore.rotation.z += 0.002;
+      innerCore.rotation.x -= 0.01;
+      innerCore.rotation.y -= 0.015;
       
-      {/* Cute Natural Human-like Glove */}
-      <circle cx="42" cy="215" r="10" fill="url(#white-gloss)" />
-      {/* Thumb */}
-      <line x1="48" y1="210" x2="52" y2="200" stroke="url(#white-gloss)" strokeWidth="7" strokeLinecap="round" />
-      {/* Fingers */}
-      <line x1="36" y1="212" x2="33" y2="225" stroke="url(#white-gloss)" strokeWidth="7.5" strokeLinecap="round" />
-      <line x1="42" y1="215" x2="40" y2="230" stroke="url(#white-gloss)" strokeWidth="7.5" strokeLinecap="round" />
-      <line x1="48" y1="215" x2="47" y2="228" stroke="url(#white-gloss)" strokeWidth="7.5" strokeLinecap="round" />
-    </g>
-
-    {/* Right Arm */}
-    <g style={{ 
-      transformOrigin: "145px 155px", 
-      transition: "transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)", 
-      transform: eyesClosed ? "translate(8px, -15px) rotate(160deg)" : "rotate(0deg)" 
-    }}>
-      <circle cx="145" cy="155" r="14" fill="url(#dark-joint)" />
-      <path d="M 135 155 A 14 14 0 0 1 155 155 Z" fill="url(#white-gloss)" />
-      <path d="M 150 160 L 160 185 A 8 8 0 0 0 145 190 L 140 160 Z" fill="url(#white-gloss)" />
-      <circle cx="155" cy="190" r="8" fill="url(#dark-joint)" />
-      <path d="M 160 190 L 165 210 A 5 5 0 0 0 155 210 L 150 190 Z" fill="url(#white-gloss)" />
+      // React to 'eyesClosed' (typing password)
+      if (eyesClosed) {
+        // Dim the inner core and rotate down to simulate privacy mode
+        innerMat.color.setHex(0x2b6777);
+        botCore.rotation.x = THREE.MathUtils.lerp(botCore.rotation.x, 0.5, 0.1);
+        botCore.position.z = THREE.MathUtils.lerp(botCore.position.z, -0.5, 0.1);
+      } else {
+        // Bright active core
+        innerMat.color.setHex(0xf6e05e);
+        botCore.rotation.x = THREE.MathUtils.lerp(botCore.rotation.x, 0, 0.1);
+        botCore.position.z = THREE.MathUtils.lerp(botCore.position.z, 0, 0.1);
+      }
       
-      {/* Cute Natural Human-like Glove */}
-      <circle cx="158" cy="215" r="10" fill="url(#white-gloss)" />
-      {/* Thumb */}
-      <line x1="152" y1="210" x2="148" y2="200" stroke="url(#white-gloss)" strokeWidth="7" strokeLinecap="round" />
-      {/* Fingers */}
-      <line x1="164" y1="212" x2="167" y2="225" stroke="url(#white-gloss)" strokeWidth="7.5" strokeLinecap="round" />
-      <line x1="158" y1="215" x2="160" y2="230" stroke="url(#white-gloss)" strokeWidth="7.5" strokeLinecap="round" />
-      <line x1="152" y1="215" x2="153" y2="228" stroke="url(#white-gloss)" strokeWidth="7.5" strokeLinecap="round" />
-    </g>
-  </svg>
-);
+      renderer.render(scene, camera);
+      animationFrameId = requestAnimationFrame(renderLoop);
+    };
+    
+    renderLoop();
+    
+    // Cleanup
+    return () => {
+      cancelAnimationFrame(animationFrameId);
+      if (mountRef.current && renderer.domElement) {
+        mountRef.current.removeChild(renderer.domElement);
+      }
+      geometry.dispose();
+      material.dispose();
+      innerGeo.dispose();
+      innerMat.dispose();
+      renderer.dispose();
+    };
+  }, [eyesClosed]);
+
+  return <div ref={mountRef} style={{ width: 180, height: 216, filter: 'drop-shadow(0 15px 25px rgba(43,103,119,0.3))' }} />;
+};
 
 
 // ── Window Hook ─────────────────────────────────────────────────────────────
@@ -187,7 +168,6 @@ const useWindowSize = () => {
 // Generates smooth elegant bezier curve
 const createCurve = (x1, y1, x2, y2) => {
   const midX = x1 + (x2 - x1) * 0.5;
-  const midY = y1 + (y2 - y1) * 0.1;
   return `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`;
 };
 

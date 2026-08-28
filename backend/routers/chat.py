@@ -9,12 +9,14 @@ import uuid
 import re
 import json
 import asyncio
+import os
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from groq import Groq
 
 from auth import get_current_user, User
 from database import get_db, Folder, Note, ChatHistory
@@ -45,16 +47,42 @@ def _ensure_session(session_id: Optional[str]) -> str:
     return session_id or str(uuid.uuid4())
 
 
+def _generate_title(user_msg: str) -> str:
+    try:
+        client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+        response = client.chat.completions.create(
+            model="qwen/qwen3.8-27b",
+            messages=[
+                {"role": "system", "content": "You are a helpful assistant that generates a short, relevant 3-5 word title for a chat conversation based on the user's first message. Do not use quotes, prefixes, or punctuation. Just return the title itself."},
+                {"role": "user", "content": user_msg}
+            ],
+            temperature=0.7,
+            max_tokens=15,
+        )
+        title = response.choices[0].message.content.strip().replace('"', '')
+        return title[:195]
+    except Exception as e:
+        print(f"[Title Generation Error] {e}")
+        return user_msg[:40]
+
+
 def _save_history(db: Session, user_id: int, folder_id: Optional[int],
                   session_id: str, user_msg: str, answer: str, intent: str, sources: int):
     """Persist both turns to ChatHistory table."""
     try:
+        existing = db.query(ChatHistory).filter(ChatHistory.session_id == session_id).first()
+        session_title = None
+        if not existing:
+            session_title = _generate_title(user_msg)
+
         db.add(ChatHistory(
             user_id=user_id, folder_id=folder_id, session_id=session_id,
+            session_title=session_title,
             role="user", text=user_msg, intent=intent, sources=0,
         ))
         db.add(ChatHistory(
             user_id=user_id, folder_id=folder_id, session_id=session_id,
+            session_title=session_title,
             role="assistant", text=answer, intent=intent, sources=sources,
         ))
         db.commit()
@@ -92,11 +120,12 @@ async def folder_chat(
             user_unique_id=user.unique_id,
             username=user.username,
             db=db,
+            user_id=user.id,
+            session_id=session_id,
             folder_id=folder_id,
             rag_context=rag_context,
         )
 
-        answer  = result["final_answer"]
         intent  = result["intent"]
         sources = len(chunks)
 
@@ -160,11 +189,12 @@ def global_chat(
         user_unique_id=user.unique_id,
         username=user.username,
         db=db,
+        user_id=user.id,
+        session_id=session_id,
         folder_id=None,
         rag_context="",
     )
 
-    answer = result["final_answer"]
     intent = result["intent"]
 
     async def event_generator():

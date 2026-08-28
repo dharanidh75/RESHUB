@@ -5,19 +5,9 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from database import get_db, Resource, Folder, SessionLocal
 from auth import get_current_user, User
-import magic, hashlib
+import magic
+import hashlib
 
-USE_RQ = False
-q = None
-try:
-    from redis import Redis
-    from rq import Queue
-    redis_conn = Redis(host='localhost', port=6379, db=0, socket_timeout=1)
-    redis_conn.ping()
-    q = Queue(connection=redis_conn)
-    USE_RQ = True
-except Exception:
-    print("⚠️ Redis/RQ not available. Falling back to in-memory BackgroundTasks for document indexing.")
 
 router = APIRouter(prefix="/folders/{folder_id}/resources", tags=["resources"])
 
@@ -111,7 +101,9 @@ async def upload_resource(folder_id: int, background_tasks: BackgroundTasks, fil
         f.write(data)
 
     resource = Resource(filename=safe_name, filepath=filepath, folder_id=folder_id)
-    db.add(resource); db.commit(); db.refresh(resource)
+    db.add(resource)
+    db.commit()
+    db.refresh(resource)
 
     def run_indexing_background(fp: str, f_id: int, r_id: int):
         try:
@@ -125,27 +117,9 @@ async def upload_resource(folder_id: int, background_tasks: BackgroundTasks, fil
         except Exception as e:
             print(f"[Indexing error] {e}")
 
-    if USE_RQ:
-        print(f"[Queue] Enqueuing document indexing for resource {resource.id}")
-        # Need to put the wrapper logic in the queue, or just enqueue index_file and update db
-        # It's better to enqueue a helper function. We'll define it at the module level.
-        q.enqueue("routers.resources.run_indexing_job", filepath, folder_id, resource.id)
-    else:
-        background_tasks.add_task(run_indexing_background, filepath, folder_id, resource.id)
+    background_tasks.add_task(run_indexing_background, filepath, folder_id, resource.id)
 
     return resource_dict(resource)
-
-def run_indexing_job(fp: str, f_id: int, r_id: int):
-    try:
-        from rag.indexer import index_file
-        index_file(fp, f_id, r_id)
-        with SessionLocal() as local_db:
-            res = local_db.query(Resource).filter(Resource.id == r_id).first()
-            if res:
-                res.indexed = True
-                local_db.commit()
-    except Exception as e:
-        print(f"[Indexing error in RQ] {e}")
 
 
 @router.get("/{resource_id}/serve/")
@@ -204,5 +178,6 @@ def delete_resource(folder_id: int, resource_id: int,
     except Exception as e:
         print(f"[ChromaDB delete] {e}")
 
-    db.delete(resource); db.commit()
+    db.delete(resource)
+    db.commit()
     return {"message": "Resource deleted"}

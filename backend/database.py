@@ -9,6 +9,11 @@ load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
+connect_args = {
+    "connect_timeout": 10,
+    "sslmode": "require"
+}
+
 engine = create_engine(
     DATABASE_URL,
     pool_size=10,
@@ -16,12 +21,7 @@ engine = create_engine(
     pool_pre_ping=True,
     pool_recycle=280,
     pool_timeout=30,
-    connect_args={
-        "connect_timeout": 10,
-        "ssl": {
-            "ssl_mode": "REQUIRED"   # ← handles SSL without needing ca.pem
-        }
-    },
+    connect_args=connect_args,
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

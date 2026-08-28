@@ -1,6 +1,6 @@
 # ResHub — AI-Powered Research Workspace
 
-> **ResHub** is an intelligent, agent-driven research workspace where you organize projects into folders, upload documents, manage tasks and notes, and chat with an AI that actually *knows* your content — powered by a multi-agent RAG pipeline.
+> **ResHub** is an elite, agent-driven research workspace where you can organize projects into folders, upload reference documents, manage tasks and notes, and chat with a highly capable AI that deeply understands your content — powered by a multi-agent RAG pipeline and persistent memory.
 
 ---
 
@@ -19,8 +19,8 @@
 - [How It Works](#how-it-works)
   - [Multi-Agent System](#multi-agent-system)
   - [RAG Pipeline](#rag-pipeline)
+  - [Cross-Session Memory](#cross-session-memory)
 - [API Reference](#api-reference)
-- [Screenshots](#screenshots)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License](#license)
@@ -29,22 +29,23 @@
 
 ## What is ResHub?
 
-ResHub turns your research projects into interactive workspaces. You create a **folder** for each project, upload your reference documents (PDFs, Word files, text files), manage your tasks and notes — and then **chat with an AI assistant** that answers questions specifically from your uploaded content.
+ResHub turns scattered research files into interactive, intelligent workspaces. You create a **project folder**, upload your reference documents (PDFs, Word files, text files), and immediately begin interacting with them. 
 
-It is not a generic chatbot. Every folder has its own isolated knowledge base. Ask it "what does the methodology section say?" and it retrieves the exact answer from your documents.
+Unlike a generic chatbot, ResHub uses an advanced RAG (Retrieval-Augmented Generation) pipeline. Ask it "What does the methodology section say?" and it retrieves the exact answer strictly from your documents, avoiding hallucinations. Furthermore, it features a native **Document Generation Engine**, capable of synthesizing your resources and notes into highly professional PDF, DOCX, PPT, and Spreadsheet exports with a single click.
 
 ---
 
 ## Key Features
 
-- **Project Folders** — Organize work into isolated research spaces
-- **Document Upload & Indexing** — Upload PDF, DOCX, or TXT files; they get chunked and indexed automatically
-- **Per-Folder RAG Chatbot** — Ask questions, get answers grounded in your actual documents
-- **Global AI Assistant** — A home-page assistant that manages folders, tasks, and notes via natural language
-- **Task Manager** — Create and track to-do items inside each project
-- **Notes** — Rich freeform notes per project
-- **Chat History** — Conversations are persisted per session
-- **JWT Authentication** — Secure login and registration flow
+- **Isolated Project Workspaces** — Organize research into distinct folders, each with its own vector database.
+- **Document Upload & Auto-Indexing** — Upload PDF, DOCX, or TXT files. They are automatically chunked and indexed.
+- **Strict RAG Chatbot** — Get answers grounded in your actual documents.
+- **Global AI Assistant** — Manage folders, tasks, and notes via natural language.
+- **Document Generation Engine** — Instantly export AI-synthesized summaries to PDF, DOCX, PowerPoint (PPT), and Excel (Spreadsheets).
+- **Persistent Cross-Session Memory** — The AI builds a personalized memory profile of your workflows across all sessions.
+- **Real-Time Streaming** — LLM responses stream to the UI in real time.
+- **Task & Note Management** — Track to-dos and capture rich text notes effortlessly, or let the AI save notes for you.
+- **JWT Authentication** — Secure login, registration, and persistent user sessions.
 
 ---
 
@@ -62,7 +63,7 @@ It is not a generic chatbot. Every folder has its own isolated knowledge base. A
 └──────┬───────────────────────────┬──────────────────┘
        │                           │
 ┌──────▼──────┐           ┌────────▼────────┐
-│   MySQL DB  │           │  LangGraph      │
+│ PostgreSQL  │           │  LangGraph      │
 │ (SQLAlchemy)│           │  Agent System   │
 │             │           │                 │
 │ Users       │           │ Intent Router   │
@@ -89,15 +90,15 @@ It is not a generic chatbot. Every folder has its own isolated knowledge base. A
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, Vite, Axios |
+| Frontend | React 18, Vite, Framer Motion, Axios |
 | Backend | FastAPI, Python 3.11+ |
-| Database | MySQL, SQLAlchemy ORM |
+| Database | PostgreSQL, SQLAlchemy ORM |
 | Vector Store | ChromaDB |
 | Embeddings | `all-MiniLM-L6-v2` (Sentence Transformers) |
-| LLM | Groq API — `llama-3.1-8b-instant` |
+| LLM | Groq API (`openai/gpt-oss-20b` & `llama-3.1-8b-instant`) |
 | Agent Framework | LangGraph |    
-| Auth | JWT (python-jose), bcrypt |
-| File Parsing | PyMuPDF, python-docx, chardet |
+| Auth | JWT (python-jose), bcrypt, Authlib |
+| Document Engine | PyMuPDF, python-docx, reportlab, python-pptx, openpyxl |
 
 ---
 
@@ -117,20 +118,20 @@ ResHub/
 │   │   ├── notes.py             # Notes CRUD
 │   │   ├── tasks.py             # Task CRUD
 │   │   ├── chat.py              # Chat endpoint (agent entry)
-│   │   └── history.py           # Chat history endpoints
+│   │   ├── history.py           # Database-backed chat history
+│   │   └── document.py          # PDF/DOCX/PPT generation engine
 │   ├── agents/
-│   │   └── graph.py             # LangGraph multi-agent graph
+│   │   ├── graph.py             # LangGraph multi-agent graph
+│   │   ├── memory.py            # Personalization & Cross-session memory
+│   │   └── classifier.py        # Fast intent router
 │   └── rag/
 │       ├── chroma_store.py      # ChromaDB collection management
 │       └── indexer.py           # Document chunking & indexing
 │
 └── ResHub-frontend/
     ├── src/
-    │   ├── App.jsx              # Routing
-    │   ├── auth.jsx             # Login / Register page
-    │   ├── home.jsx             # Folder dashboard + global chat
-    │   ├── project_folder.jsx   # Per-folder workspace
-    │   ├── profile.jsx          # User profile & stats
+    │   ├── App.jsx              # Routing & global state
+    │   ├── project_folder.jsx   # Per-folder interactive workspace
     │   └── api.js               # Axios API client
     ├── index.html
     └── package.json
@@ -146,7 +147,7 @@ Make sure you have the following installed:
 
 - **Python 3.11+**
 - **Node.js 18+** and **npm**
-- **MySQL** (local or hosted, e.g. Railway, PlanetScale)
+- **PostgreSQL** (local or hosted, e.g. Supabase)
 - A **Groq API key** — get one free at [console.groq.com](https://console.groq.com)
 
 ---
@@ -163,27 +164,22 @@ cd reshub/backend
 **2. Create and activate a virtual environment**
 
 ```bash
-python -m venv venv
-
-# On Linux / macOS
-source venv/bin/activate
-
-# On Windows
-venv\Scripts\activate
+uv venv .venv
+source .venv/bin/activate
 ```
 
-**3. Install dependencie's**
+**3. Install dependencies**
 
 ```bash
-pip install -r requirements.txt
+uv pip install -r requirements.txt
 ```
 
 **4. Configure environment variables**
 
-Create a `.env` file in `ResHub-backend/`:
+Create a `.env` file in the `backend/` folder:
 
 ```env
-DATABASE_URL=mysql+pymysql://username:password@localhost:3306/reshub
+DATABASE_URL=postgresql+psycopg2://postgres.your_project_ref:password@aws-0-region.pooler.supabase.com:6543/postgres
 SECRET_KEY=your_super_secret_jwt_key
 GROQ_API_KEY=your_groq_api_key
 ```
@@ -197,7 +193,8 @@ python -c "from database import Base, engine; Base.metadata.create_all(bind=engi
 **6. Start the backend server**
 
 ```bash
-uvicorn main:app --reload --port 8000
+./start.sh
+# or manually via: uvicorn main:app --reload --port 8000
 ```
 
 The API will be available at `http://localhost:8000`.  
@@ -210,7 +207,7 @@ Interactive docs: `http://localhost:8000/docs`
 **1. Navigate to the frontend directory**
 
 ```bash
-cd ../reshub/frontend
+cd ../frontend
 ```
 
 **2. Install dependencies**
@@ -237,57 +234,29 @@ The app will be available at `http://localhost:5173`.
 
 ---
 
-### Environment Variables
-
-| Variable | Description | Required |
-|---|---|---|
-| `DATABASE_URL` | MySQL connection string | Yes |
-| `SECRET_KEY` | Secret for JWT signing | Yes |
-| `GROQ_API_KEY` | Groq API key for LLM inference | Yes |
-
----
-
 ## How It Works
 
 ### Multi-Agent System
 
-When you send a message to the chat, the backend runs it through a **LangGraph agent graph**:
+When you send a message to the chat, the backend evaluates it through a **LangGraph agent graph**:
 
-```
-User message
-     │
-     ▼
-Intent Classifier
-(keyword fast-path → LLM fallback)
-     │
-     ├──► folder_agent    → create/list/delete folders
-     ├──► task_agent      → create/update/list tasks
-     ├──► notes_agent     → create/read notes
-     ├──► resource_agent  → list uploaded files
-     └──► rag_agent       → query document knowledge base
-```
-
-The intent classifier first tries fast keyword matching (e.g. "create folder", "add task") to avoid an unnecessary LLM call. If the intent is ambiguous, it calls the LLM to classify before routing.
-
----
+1. **Intent Classifier:** Fast keyword matching resolves common actions (e.g., "create folder", "add task") instantly. If ambiguous, the LLM classifies the intent.
+2. **Workspace Agents:** Specialized agents route database operations (`folder_agent`, `task_agent`, `notes_agent`, `resource_agent`).
+3. **Document Engine:** If generating summaries, the `document_agent` orchestrates synthesis across your RAG chunks and triggers the PDF/DOCX pipeline.
 
 ### RAG Pipeline
 
-When you upload a document to a folder:
+When you upload a document:
+1. Parsed natively (PyMuPDF, python-docx, etc.).
+2. Split into overlapping contextual chunks.
+3. Embedded using `all-MiniLM-L6-v2`.
+4. Stored in a strict **per-folder ChromaDB collection**.
 
-1. The file is parsed (PDF via PyMuPDF, DOCX via python-docx, TXT via chardet)
-2. The text is split into overlapping chunks
-3. Each chunk is embedded using `all-MiniLM-L6-v2`
-4. Embeddings are stored in a **per-folder ChromaDB collection**
+When you ask a question, the query is embedded, relevant chunks are retrieved, and the LLM synthesizes an answer directly grounded in those chunks—falling back to global knowledge only when necessary.
 
-When you ask a question in the folder chat:
+### Cross-Session Memory
 
-1. Your query is embedded
-2. The top-k most relevant chunks are retrieved from that folder's collection
-3. The chunks + your question are sent to the LLM (Groq / llama-3.1-8b-instant)
-4. The LLM synthesizes a grounded answer
-
-This means the AI only answers from *your documents* — no hallucination from generic training data.
+Behind the scenes, ResHub maintains a continuous `soul.txt` memory profile of your conversational behavior, project interests, and preferences. When you start a new chat, the system pulls your personalized profile so it never treats you like a stranger, enabling true cross-session continuity.
 
 ---
 
@@ -299,38 +268,27 @@ This means the AI only answers from *your documents* — no hallucination from g
 | `POST` | `/auth/login` | Login, get JWT token |
 | `GET` | `/folders` | List all folders |
 | `POST` | `/folders` | Create a folder |
-| `DELETE` | `/folders/{id}` | Delete a folder |
+| `POST` | `/folders/{id}/generate-document/`| Generate PDF/DOCX/PPT/XLSX summary |
 | `POST` | `/folders/{id}/resources` | Upload a file to a folder |
-| `GET` | `/folders/{id}/resources` | List resources in a folder |
 | `GET` | `/notes` | Get notes |
 | `POST` | `/notes` | Create a note |
 | `GET` | `/tasks` | Get tasks |
-| `POST` | `/tasks` | Create a task |
-| `PATCH` | `/tasks/{id}` | Update a task |
 | `POST` | `/chat` | Send a message to the agent |
-| `GET` | `/history` | Get chat history |
+| `GET` | `/history` | Get database-backed chat history |
 
 Full interactive docs available at `/docs` when the backend is running.
 
 ---
 
-## Screenshots
-
-> Add screenshots of your app here.
-
-| Home — Folder Dashboard | Project Workspace | RAG Chat |
-|---|---|---|
-| _(screenshot)_ | _(screenshot)_ | _(screenshot)_ |
-
----
-
 ## Roadmap
 
-- [ ] Streaming LLM responses (real-time token output)
-- [ ] Global chat history persistence
+- [x] Streaming LLM responses (real-time token output)
+- [x] Global chat history persistence and Session routing
+- [x] Document Engine (Export summaries to PDF, DOCX, PPT, Spreadsheet)
+- [x] Cross-session persistent AI memory profile
+- [x] Export chat answers as notes
+- [x] Dark mode / UI Polish
 - [ ] Async document indexing (background task queue)
-- [ ] Dark mode UI
-- [ ] Export chat answers as notes
 - [ ] Multi-user workspace / team folders
 - [ ] Web URL indexing (scrape + RAG)
 - [ ] Docker Compose setup for one-command deployment

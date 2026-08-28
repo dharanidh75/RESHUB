@@ -15,6 +15,7 @@ def _group_sessions(history_records):
         if r.session_id not in sessions:
             sessions[r.session_id] = {
                 "session_id": r.session_id,
+                "session_title": r.session_title,
                 "created_at": r.created_at,
                 "messages": []
             }
@@ -74,7 +75,7 @@ def get_global_history(
 ):
     records = db.query(ChatHistory).filter(
         ChatHistory.user_id == user.id,
-        ChatHistory.folder_id == None
+        ChatHistory.folder_id.is_(None)
     ).order_by(ChatHistory.created_at.asc()).all()
     
     return _group_sessions(records)
@@ -88,7 +89,7 @@ def delete_global_session(
 ):
     db.query(ChatHistory).filter(
         ChatHistory.user_id == user.id,
-        ChatHistory.folder_id == None,
+        ChatHistory.folder_id.is_(None),
         ChatHistory.session_id == session_id
     ).delete()
     db.commit()

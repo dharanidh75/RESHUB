@@ -63,15 +63,25 @@
   position: relative;
 }
 
-/* Subtle research dot grid overlay for a focused academic vibe */
+/* Subtle research dot grid overlay for a focused academic vibe with premium animated pan */
 .app::before {
   content: "";
   position: fixed;
-  inset: 0;
+  inset: -100%;
+  width: 300%;
+  height: 300%;
   pointer-events: none;
-  background-image: radial-gradient(rgba(43, 103, 119, 0.15) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(43, 103, 119, 0.15) 1.5px, transparent 1.5px);
   background-size: 24px 24px;
   z-index: 0;
+  animation: gridPan 60s linear infinite;
+  transform: rotate(-5deg);
+  opacity: 0.6;
+}
+
+@keyframes gridPan {
+  0% { background-position: 0px 0px; }
+  100% { background-position: -480px 480px; }
 }
 
 .nav {
@@ -951,20 +961,21 @@ input {
 
 @keyframes lid-slam {
   0%   { transform: rotate(-38deg) translateY(-6px); }
-  35%  { transform: rotate(8deg)   translateY(2px);  }   /* overshoots closed */
-  55%  { transform: rotate(-5deg)  translateY(-1px); }   /* bounces back */
-  72%  { transform: rotate(2deg)   translateY(0.5px); }
-  85%  { transform: rotate(-1deg)  translateY(0);    }
+  25%  { transform: rotate(12deg)  translateY(3px);  }   /* Deeper overshoot */
+  45%  { transform: rotate(-8deg)  translateY(-2px); }   /* Higher bounce */
+  65%  { transform: rotate(4deg)   translateY(1px);  }
+  80%  { transform: rotate(-2deg)  translateY(-0.5px); }
+  95%  { transform: rotate(0.5deg) translateY(0);    }
   100% { transform: rotate(0deg)   translateY(0);    }
 }
 
 @keyframes body-impact {
   0%   { transform: scaleX(1)    scaleY(1);    }
-  18%  { transform: scaleX(1.14) scaleY(0.86); }   /* squash on landing */
-  38%  { transform: scaleX(0.93) scaleY(1.07); }   /* stretch rebound */
-  55%  { transform: scaleX(1.05) scaleY(0.96); }   /* settle */
-  72%  { transform: scaleX(0.98) scaleY(1.02); }
-  88%  { transform: scaleX(1.01) scaleY(0.99); }
+  15%  { transform: scaleX(1.18) scaleY(0.82); }   /* Harder squash */
+  35%  { transform: scaleX(0.9)  scaleY(1.1);  }   /* Harder stretch */
+  55%  { transform: scaleX(1.08) scaleY(0.92); }   /* Rebound squash */
+  75%  { transform: scaleX(0.96) scaleY(1.04); }
+  90%  { transform: scaleX(1.02) scaleY(0.98); }
   100% { transform: scaleX(1)    scaleY(1);    }
 }
 
@@ -978,10 +989,10 @@ input {
 }
 
 @keyframes archive-absorb {
-  0%   { transform: scale(1);    box-shadow: 0 0 0 0 rgba(59,138,159,0.5); }
-  28%  { transform: scale(1.12); box-shadow: 0 0 0 8px rgba(59,138,159,0.25); }
-  52%  { transform: scale(0.94); box-shadow: 0 0 0 4px rgba(59,138,159,0.1); }
-  72%  { transform: scale(1.04); box-shadow: 0 0 0 0 rgba(59,138,159,0); }
-  88%  { transform: scale(0.98); }
+  0%   { transform: scale(1);    box-shadow: 0 0 0 0 rgba(59,138,159,0.6); }
+  20%  { transform: scale(1.15); box-shadow: 0 0 0 12px rgba(59,138,159,0.3); }
+  45%  { transform: scale(0.9);  box-shadow: 0 0 0 6px rgba(59,138,159,0.1); }
+  70%  { transform: scale(1.06); box-shadow: 0 0 0 0 rgba(59,138,159,0); }
+  85%  { transform: scale(0.97); }
   100% { transform: scale(1); }
 }

@@ -1,9 +1,11 @@
 .main-content {
   display: flex;
-  background-color: #c8d8e4;
-  min-height: 86vh;
+  height: calc(100vh - 56px);
+  box-sizing: border-box;
   padding: 20px;
   gap: 20px;
+  position: relative;
+  z-index: 1;
 }
 
 .folders {
@@ -12,6 +14,8 @@
   flex-direction: column;
   gap: 0;
   align-self: stretch;
+  position: relative;
+  z-index: 2;
 }
 
 /* ── Tabs ─────────────────────────────────────────────────────────────────── */
@@ -30,17 +34,38 @@
   font-size: 14px;
   cursor: pointer;
   font-weight: 500;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.tab-btn::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(255, 255, 255, 0.2);
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: inherit;
+}
+
+.tab-btn:hover:not(.active) {
+  background: #c3d9e4;
+  transform: translateY(-2px);
+}
+
+.tab-btn:hover::before {
+  transform: scaleY(1);
 }
 
 .tab-btn.active {
   background: #f2f2f2;
   color: #1a4f5c;
   font-weight: bold;
-  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.06);
-}
-
-.tab-btn:hover:not(.active) {
-  background: #c3d9e4;
+  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08);
+  transform: translateY(-1px);
+  z-index: 2;
 }
 
 /* ── Resources ────────────────────────────────────────────────────────────── */
@@ -72,18 +97,42 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+  position: relative;
+  overflow: hidden;
+}
+
+.modern-pill-btn::after {
+  content: "";
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 120%; height: 0;
+  padding-bottom: 120%;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 0.5s ease-out;
 }
 
 .modern-pill-btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.15);
+}
+
+.modern-pill-btn:hover:not(:disabled)::after {
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.modern-pill-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.95);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 .modern-pill-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+  transform: none;
 }
 
 .modern-pill-btn.upload {
@@ -283,16 +332,25 @@
   font-size: 20px;
   color: white;
   background-color: #2b6777;
-  border-radius: 6px;
+  border-radius: 8px;
   border: none;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  box-shadow: 0 3px 8px rgba(43, 103, 119, 0.3);
 }
 
 .add_button:hover {
-  background-color: #1f4f5c;
+  background-color: #3b8a9f;
+  transform: translateY(-3px) rotate(90deg);
+  box-shadow: 0 6px 14px rgba(43, 103, 119, 0.4);
+}
+
+.add_button:active {
+  transform: translateY(0) rotate(90deg) scale(0.9);
+  box-shadow: 0 2px 4px rgba(43, 103, 119, 0.2);
 }
 
 .todo-list {
@@ -325,12 +383,12 @@
   flex: 1;
   background-color: #f2f2f2;
   position: relative;
+  z-index: 2;
   border-radius: 15px;
   border: 2px solid #2b6777;
   padding: 0;
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 96px);
   box-sizing: border-box;
 }
 
@@ -528,7 +586,7 @@
   color: white;
   border: none;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   transition: all 0.2s ease;
 }
 
@@ -537,13 +595,14 @@
   background: #2b6777;
 }
 
+
 .summary-dropdown-menu {
   position: absolute;
   top: 110%;
-  left: 0;
+  right: 0;
   background: white;
   border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
   display: flex;
   flex-direction: column;
   padding: 8px 0;

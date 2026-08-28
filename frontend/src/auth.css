@@ -25,7 +25,10 @@
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
   position: relative;
   z-index: 5;
-  transition: transform 0.2s ease-out;
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.auth-card:hover {
+  transform: translateY(-4px);
 }
 
 .auth-title {
@@ -52,10 +55,13 @@
   font-size: 15px;
   box-sizing: border-box;
   outline: none;
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 .auth-input:focus {
   border-color: #2b6777;
+  box-shadow: 0 0 0 4px rgba(43, 103, 119, 0.15);
+  transform: translateY(-1px);
 }
 
 .auth-btn {
@@ -67,10 +73,17 @@
   font-size: 16px;
   cursor: pointer;
   margin-top: 4px;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .auth-btn:hover {
   background-color: #1f4f5c;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 15px rgba(43, 103, 119, 0.2);
+}
+.auth-btn:active {
+  transform: translateY(1px) scale(0.98);
+  box-shadow: 0 2px 5px rgba(43, 103, 119, 0.2);
 }
 
 .auth-btn:disabled {
@@ -135,7 +148,7 @@
   font-weight: 500;
   cursor: pointer;
   border: 1px solid #ddd;
-  transition: background-color 0.2s, box-shadow 0.2s;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .auth-oauth-icon {
@@ -151,7 +164,8 @@
 
 .auth-oauth-google:hover {
   background: #f7f7f7;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
 .auth-oauth-github {
@@ -162,7 +176,8 @@
 
 .auth-oauth-github:hover {
   background: #32383f;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
 .auth-oauth-github .auth-oauth-icon {

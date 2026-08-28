@@ -97,7 +97,7 @@ def get_folder_stats(folder_id: int, db: Session = Depends(get_db), user: User =
     resource_count  = db.query(Resource).filter(Resource.folder_id == folder_id).count()
     note_count      = db.query(Note).filter(Note.folder_id == folder_id).count()
     task_count      = db.query(Task).filter(Task.folder_id == folder_id).count()
-    tasks_done      = db.query(Task).filter(Task.folder_id == folder_id, Task.completed == True).count()
+    tasks_done      = db.query(Task).filter(Task.folder_id == folder_id, Task.completed.is_(True)).count()
     chat_count      = db.query(ChatHistory).filter(ChatHistory.folder_id == folder_id).count()
 
     return {

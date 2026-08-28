@@ -45,7 +45,7 @@ def get_chroma_memory_client():
 
 
 class UserMemory:
-    def __init__(self, user_unique_id: str, groq_client=None, model_name: str = "llama-3.1-8b-instant"):
+    def __init__(self, user_unique_id: str, groq_client=None, model_name: str = "openai/gpt-oss-20b"):
         self.user_id = user_unique_id
         if not groq_client:
             from groq import Groq
@@ -59,9 +59,6 @@ class UserMemory:
         os.makedirs(self.user_dir, exist_ok=True)
         
         self.soul_file = os.path.join(self.user_dir, "soul.txt")
-        self.buffer_file = os.path.join(self.user_dir, "buffer.json")
-        
-        # Create soul file if not exists
         if not os.path.exists(self.soul_file):
             with open(self.soul_file, "w", encoding="utf-8") as f:
                 f.write(f"# Soul File — {self.user_id}\n\n")
@@ -85,19 +82,6 @@ class UserMemory:
         content = self.read_soul()
         blocks = content.strip().split("\n\n")
         return [b.strip() for b in blocks if b.strip() and not b.startswith("#")]
-
-    def save_buffer(self, buf: list):
-        with open(self.buffer_file, "w", encoding="utf-8") as f:
-            json.dump(buf, f)
-
-    def load_buffer(self) -> list:
-        if os.path.exists(self.buffer_file):
-            try:
-                with open(self.buffer_file, "r", encoding="utf-8") as f:
-                    return json.load(f)
-            except Exception:
-                return []
-        return []
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         embedder = get_embedder()
@@ -124,19 +108,7 @@ class UserMemory:
         summary = self.distill(buf)
         self.append_soul(summary, turn_range)
         self.sync_vector_store()
-        print(f"[Memory] Soul file updated ✓")
-
-    def detect_topic_drift(self, buf: list, new_message: str, threshold: float = 0.25) -> bool:
-        if len(buf) < 4:
-            return False
-        buf_text = " ".join([t["content"] for t in buf[-4:]])
-        vecs = self.embed([buf_text, new_message])
-        v1, v2 = np.array(vecs[0]), np.array(vecs[1])
-        similarity = float(np.dot(v1, v2))
-        if similarity < threshold:
-            print(f"\n[Memory] Topic drift detected (similarity={similarity:.2f}) — triggering early distillation...")
-            return True
-        return False
+        print("[Memory] Soul file updated ✓")
 
     def hybrid_retrieve(self, query: str) -> str:
         chunks = self.get_chunks()
@@ -180,16 +152,3 @@ class UserMemory:
         embeddings = self.embed(chunks)
         ids = [f"{self.user_id}_chunk_{i}" for i in range(len(chunks))]
         self.collection.upsert(ids=ids, documents=chunks, embeddings=embeddings)
-
-    def clear_memory(self):
-        with open(self.soul_file, "w", encoding="utf-8") as f:
-            f.write(f"# Soul File — {self.user_id}\n\n")
-        self.save_buffer([])
-        try:
-            get_chroma_memory_client().delete_collection(f"user_mem_{self.user_id}")
-        except Exception:
-            pass
-        self.collection = get_chroma_memory_client().get_or_create_collection(
-            f"user_mem_{self.user_id}",
-            metadata={"hnsw:space": "cosine"}
-        )

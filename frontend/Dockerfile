@@ -8,7 +8,7 @@ RUN npm ci --prefer-offline
 
 COPY . .
 
-# VITE_API_URL injected at build time by Railway
+# VITE_API_URL injected at build time
 ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
 

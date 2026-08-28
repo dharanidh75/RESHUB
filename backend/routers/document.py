@@ -184,6 +184,7 @@ def generate_document(
         raise HTTPException(404, "Folder not found")
 
     notes = db.query(Note).filter(Note.folder_id == folder_id).all()
+    filtered_notes = [n for n in notes if not (n.title and n.title.startswith("Summary —"))]
 
     # Retrieve ALL chunks from ChromaDB
     from rag.chroma_store import get_collection
@@ -196,12 +197,9 @@ def generate_document(
         print(f"[Document Gen] ChromaDB retrieval failed: {e}")
         all_chunks = []
 
-    resources = db.query(Resource).filter(Resource.folder_id == folder_id).all()
-    file_list = ", ".join([r.filename for r in resources]) if resources else "(no files)"
-    indexed_count = sum(1 for r in resources if r.indexed) if resources else 0
     context = "\n\n".join(all_chunks[:25]) if all_chunks else "[No indexed resource content available]"
 
-    notes_text = "\n".join([f"- {n.title}: {(n.content or '')[:300]}" for n in notes if not n.title.startswith("Summary —")])
+    notes_text = "\n".join([f"- {n.title}: {(n.content or '')[:300]}" for n in filtered_notes])
 
     # Distinct Prompts based on format
     if fmt in ["docx", "pdf"]:
@@ -214,7 +212,7 @@ def generate_document(
             "INSTRUCTIONS:\n"
             "1. Start with an 'Executive Summary' outlining the core purpose and high-level goals.\n"
             "2. Break down 'Key Findings & Technical Details' extensively.\n"
-            "3. Include an 'Actionable Insights & Next Steps' section based on the context.\n"
+            "3. Include an 'Actionable Insights & Next Steps' section. WARNING: You must ONLY list next steps explicitly stated in the resources. Do NOT invent standard industry next steps. If there are no next steps in the resources, write EXACTLY and ONLY: 'No specific next steps were identified in the source material.'\n"
             "4. Maintain a highly professional, corporate tone throughout.\n"
             "5. Format the output in well-structured paragraphs with clear line breaks (do not use markdown headers, just plain text paragraphs).\n"
             "6. Ensure the document is sufficiently detailed and polished."
@@ -250,7 +248,7 @@ def generate_document(
 
     llm = ChatGroq(
         groq_api_key=os.getenv("GROQ_API_KEY"),
-        model_name="llama-3.1-8b-instant",
+        model_name="openai/gpt-oss-20b",
         temperature=0.2,
     )
 
@@ -263,7 +261,7 @@ def generate_document(
     safe_name = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in folder.name)
 
     if fmt == "pdf":
-        buf = _make_pdf(folder, notes, rag_summary)
+        buf = _make_pdf(folder, filtered_notes, rag_summary)
         return StreamingResponse(
             buf,
             media_type="application/pdf",
@@ -284,7 +282,7 @@ def generate_document(
             headers={"Content-Disposition": f'attachment; filename="{safe_name}_data.xlsx"'},
         )
     else:
-        buf = _make_docx(folder, notes, rag_summary)
+        buf = _make_docx(folder, filtered_notes, rag_summary)
         return StreamingResponse(
             buf,
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",

@@ -120,12 +120,16 @@
   color: #f2f2f2;
   font-size: 16px;
   cursor: pointer;
-  transition: 0.3s;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .edit-btn:hover {
   background-color: #1f4f5c;
-  transform: scale(1.05);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 15px rgba(43, 103, 119, 0.2);
+}
+.edit-btn:active {
+  transform: translateY(1px) scale(0.98);
 }
 
 .logout-btn {
@@ -138,12 +142,16 @@
   color: #f2f2f2;
   font-size: 16px;
   cursor: pointer;
-  transition: 0.3s;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .logout-btn:hover {
   background-color: #1f4f5c;
-  transform: scale(1.05);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 15px rgba(43, 103, 119, 0.2);
+}
+.logout-btn:active {
+  transform: translateY(1px) scale(0.98);
 }
 
 /* ── Nav (profile page owns its own .app/.nav/.link) ─────────────────────── */
@@ -223,7 +231,12 @@
   max-width: 94vw;
   box-shadow: 0 24px 72px rgba(0, 0, 0, 0.22);
   overflow: hidden;
-  animation: fadeSlideUp 0.25s ease;
+  animation: modalSpringIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes modalSpringIn {
+  0% { transform: scale(0.8) translateY(30px); opacity: 0; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
 }
 
 .settings-layout {
@@ -279,6 +292,7 @@
 .settings-tab-btn:hover {
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
+  transform: translateX(4px);
 }
 
 .settings-tab-btn.active {
@@ -406,11 +420,12 @@
 
 .settings-action-btn:hover:not(:disabled) {
   background: #1f4f5c;
-  transform: translateY(-1px);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(31, 79, 92, 0.25);
 }
 
 .settings-action-btn:active:not(:disabled) {
-  transform: translateY(0);
+  transform: translateY(1px) scale(0.98);
 }
 
 .settings-action-btn:disabled {

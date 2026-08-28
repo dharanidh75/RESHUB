@@ -2,7 +2,6 @@ import { Link, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import "./profile.css";
 import "./loading.css";
-import p_logo from "./assets/profile_logo.png";
 import { clearAuth, api } from "./api";
 
 /* ── Skeleton for profile page ──────────────────────────────────────────── */

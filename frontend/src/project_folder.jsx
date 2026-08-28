@@ -7,7 +7,6 @@ import { v4 as uuidv4 } from "uuid";
 import ReactMarkdown from "react-markdown";
 import "./project_folder.css";
 import "./loading.css";
-import p_logo from "./assets/profile_logo.png";
 
 /* ── Toast ────────────────────────────────────────────────────────────────── */
 function Toast({ message, type = "success", onDone }) {
@@ -150,6 +149,18 @@ function ProjectFolder() {
     api.getFolderHistory(folderId).then(setSessions).catch(() => {});
   }, [folderId]);
 
+  // Poll for resource indexing status
+  useEffect(() => {
+    const hasPending = resources.some(r => !r.indexed);
+    if (!hasPending || !folderId) return;
+
+    const interval = setInterval(() => {
+      api.getResources(folderId).then(setResources).catch(console.error);
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [resources, folderId]);
+
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
@@ -206,7 +217,7 @@ function ProjectFolder() {
 
   // Fetch resource with auth and return a blob URL
   const fetchResourceBlob = async (resource) => {
-    const token = localStorage.getItem("tasknest_token");
+    const token = localStorage.getItem("reshub_token");
     const url   = api.getResourceUrl(folderId, resource.id);
     const res   = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) throw new Error("Failed to load file");
@@ -465,6 +476,9 @@ function ProjectFolder() {
           }
           if (res.intent === "task_agent") api.getTasks(folderId).then(setTasks).catch(console.error);
           if (res.intent === "notes_agent") api.getNotes(folderId).then(setNotes).catch(console.error);
+          
+          // Refetch history to update the sidebar with the new session_title
+          api.getFolderHistory(folderId).then(setSessions).catch(console.error);
         },
         (statusMsg) => {
           setLoadingStatus(statusMsg);
@@ -531,9 +545,18 @@ function ProjectFolder() {
             ))}
           </div>
 
-          {/* ── Resources ─────────────────────────────────────────────────── */}
-          {activeTab === "resources" && (
-            <div className="resources-section">
+          {/* ── Tab Content Container ─────────────────────────────────────── */}
+          <AnimatePresence mode="wait">
+            {/* ── Resources ─────────────────────────────────────────────────── */}
+            {activeTab === "resources" && (
+              <motion.div
+                key="resources"
+                className="resources-section"
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -15 }}
+                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+              >
               <div className="section-header">
                 <h2>📁 Resources</h2>
                 <div className="resource-header-actions" style={{ display: 'flex', gap: '10px' }}>
@@ -544,7 +567,12 @@ function ProjectFolder() {
                       disabled={!!generatingDoc}
                       title="Generate Project Summary"
                     >
-                      {generatingDoc ? <span className="btn-spinner" /> : "🪄"}
+                      {generatingDoc ? <span className="btn-spinner" /> : (
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+                          <path d="M5 3v4"/><path d="M7 5H3"/>
+                        </svg>
+                      )}
                     </button>
                     <AnimatePresence>
                       {showSummaryDropdown && (
@@ -639,12 +667,19 @@ function ProjectFolder() {
                 </AnimatePresence>
                 )}
               </div>
-            </div>
+            </motion.div>
           )}
 
-          {/* ── Notes ─────────────────────────────────────────────────────── */}
-          {activeTab === "notes" && (
-            <div className="notes-section">
+            {/* ── Notes ─────────────────────────────────────────────────────── */}
+            {activeTab === "notes" && (
+              <motion.div
+                key="notes"
+                className="notes-section"
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -15 }}
+                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+              >
               <div className="notes-sidebar">
                 <div className="section-header">
                   <h2>📌 Notes</h2>
@@ -708,12 +743,19 @@ function ProjectFolder() {
                   </div>
                 )}
               </div>
-            </div>
+            </motion.div>
           )}
 
-          {/* ── Todo ──────────────────────────────────────────────────────── */}
-          {activeTab === "todo" && (
-            <div className="todo-section">
+            {/* ── Todo ──────────────────────────────────────────────────────── */}
+            {activeTab === "todo" && (
+              <motion.div
+                key="todo"
+                className="todo-section"
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -15 }}
+                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+              >
               <div className="add_task">
                 <h2>📋 To Do List</h2>
                 <button className="add_button" onClick={() => setShowTaskModal(true)}>+</button>
@@ -767,9 +809,10 @@ function ProjectFolder() {
                   ))}
                   </AnimatePresence>
                 )}
-              </ul>
-            </div>
-          )}
+                </ul>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* ── CHATBOT ──────────────────────────────────────────────────────── */}
@@ -807,7 +850,7 @@ function ProjectFolder() {
                 <div className="history-list">
                   {sessions.map((s) => {
                     const firstUserMsg = s.messages.find(m => m.role === "user");
-                    const title = firstUserMsg ? firstUserMsg.text.slice(0, 40) : "Conversation";
+                    const title = s.session_title || (firstUserMsg ? firstUserMsg.text.slice(0, 40) : "Conversation");
                     const isDeleting = deletingSession === s.session_id;
                     return (
                       <div
@@ -854,6 +897,8 @@ function ProjectFolder() {
                       <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
                         <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "pdf")}>📄 PDF</button>
                         <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "docx")}>📝 DOCX</button>
+                        <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "ppt")}>📊 PPT</button>
+                        <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "spreadsheet")}>📈 Spreadsheet</button>
                       </div>
                     )}
                     {m.showCopy && (

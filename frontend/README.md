@@ -3,7 +3,7 @@
 ## Architecture
 
 ```
-Frontend (React/Vite) → FastAPI Backend → MySQL (Railway) + ChromaDB (local)
+Frontend (React/Vite) → FastAPI Backend → PostgreSQL (Supabase) + ChromaDB (local/cloud)
                                        ↓
                               LangGraph Agent Graph
                               ├── Folder Agent
@@ -31,7 +31,7 @@ cp .env.example .env
 
 | Variable | Value |
 |----------|-------|
-| `DATABASE_URL` | `mysql+pymysql://user:pass@host:port/ResHub` |
+| `DATABASE_URL` | `postgresql+psycopg2://...` |
 | `SECRET_KEY` | Any long random string |
 | `GROQ_API_KEY` | From https://console.groq.com |
 | `CHROMA_PATH` | `./chroma_data` (local folder) |
@@ -85,10 +85,4 @@ App → http://localhost:5173
 
 ---
 
-## Deployment to Railway
 
-1. Push `ResHub-backend/` to GitHub
-2. Create Railway project → Deploy from GitHub
-3. Add environment variables in Railway dashboard
-4. Add a Railway Volume and set `CHROMA_PATH=/data/chroma`
-5. Frontend → deploy to Vercel/Netlify, update CORS origin in `main.py`
