@@ -11,7 +11,7 @@ from functools import lru_cache
 from typing import Annotated, Any, Literal, Optional
 from typing_extensions import TypedDict
 from dotenv import load_dotenv
-from ddgs import DDGS
+from duckduckgo_search import DDGS
 from groq import Groq
 from langgraph.graph import END, START, StateGraph
 
@@ -283,7 +283,7 @@ def web_search_node(state: AgentState) -> AgentState:
     query = state["user_message"]
     results = []
     try:
-        from ddgs import DDGS
+        from duckduckgo_search import DDGS
         with DDGS() as ddgs:
             for r in ddgs.text(query, max_results=5):
                 results.append(f"**{r['title']}**: {r['body']}")
