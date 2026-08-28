@@ -54,7 +54,8 @@ const RobotCharacter = ({ eyesClosed }) => {
     
     // Camera
     const camera = new THREE.PerspectiveCamera(45, 180 / 216, 0.1, 1000);
-    camera.position.z = 5;
+    camera.position.z = 8;
+    camera.position.y = 1;
     
     // Renderer
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
@@ -62,72 +63,212 @@ const RobotCharacter = ({ eyesClosed }) => {
     renderer.setPixelRatio(window.devicePixelRatio);
     mountRef.current.appendChild(renderer.domElement);
     
-    // Geometry & Material
-    const geometry = new THREE.IcosahedronGeometry(1.2, 1);
-    const material = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      metalness: 0.1,
-      roughness: 0.4,
-      transmission: 0.9,
-      thickness: 1.5,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.1,
-      ior: 1.5
+    // Group for the whole robot
+    const robotGroup = new THREE.Group();
+    scene.add(robotGroup);
+
+    // Materials
+    const metalMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      metalness: 0.7,
+      roughness: 0.2,
     });
     
-    const botCore = new THREE.Mesh(geometry, material);
-    scene.add(botCore);
-    
-    // Inner glowing core
-    const innerGeo = new THREE.OctahedronGeometry(0.5, 0);
-    const innerMat = new THREE.MeshBasicMaterial({ 
-      color: 0xf6e05e, 
-      wireframe: true,
-      transparent: true,
-      opacity: 0.8
+    const darkMetalMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      metalness: 0.8,
+      roughness: 0.5,
     });
-    const innerCore = new THREE.Mesh(innerGeo, innerMat);
-    botCore.add(innerCore);
+    
+    const eyeMat = new THREE.MeshStandardMaterial({
+      color: 0x00f0ff,
+      emissive: 0x00f0ff,
+      emissiveIntensity: 1.5,
+    });
+    
+    const lightMat = new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: 0xfde047,
+      emissiveIntensity: 1,
+    });
+
+    // Body
+    const bodyGeo = new THREE.CylinderGeometry(0.8, 0.7, 1.2, 32);
+    const body = new THREE.Mesh(bodyGeo, metalMat);
+    body.position.y = -0.5;
+    robotGroup.add(body);
+
+    // Neck
+    const neckGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.4, 16);
+    const neck = new THREE.Mesh(neckGeo, darkMetalMat);
+    neck.position.y = 0.2;
+    robotGroup.add(neck);
+
+    // Head Group (so it can rotate independently)
+    const headGroup = new THREE.Group();
+    headGroup.position.y = 0.9;
+    robotGroup.add(headGroup);
+
+    // Head shape
+    const headGeo = new THREE.BoxGeometry(1.4, 1, 1.2);
+    const head = new THREE.Mesh(headGeo, metalMat);
+    headGroup.add(head);
+    
+    // Face plate (dark area for eyes)
+    const faceGeo = new THREE.BoxGeometry(1.2, 0.6, 1.25);
+    const face = new THREE.Mesh(faceGeo, darkMetalMat);
+    face.position.z = 0.01;
+    headGroup.add(face);
+
+    // Eyes
+    const eyeGeo = new THREE.CylinderGeometry(0.15, 0.15, 1.3, 16);
+    
+    const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+    leftEye.rotation.x = Math.PI / 2;
+    leftEye.position.set(-0.3, 0, 0.05);
+    headGroup.add(leftEye);
+    
+    const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+    rightEye.rotation.x = Math.PI / 2;
+    rightEye.position.set(0.3, 0, 0.05);
+    headGroup.add(rightEye);
+
+    // Antenna
+    const antBaseGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.3, 16);
+    const antBase = new THREE.Mesh(antBaseGeo, darkMetalMat);
+    antBase.position.y = 0.65;
+    headGroup.add(antBase);
+    
+    const antStemGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.5, 8);
+    const antStem = new THREE.Mesh(antStemGeo, metalMat);
+    antStem.position.y = 0.9;
+    headGroup.add(antStem);
+    
+    const antTipGeo = new THREE.SphereGeometry(0.12, 16, 16);
+    const antTip = new THREE.Mesh(antTipGeo, lightMat);
+    antTip.position.y = 1.15;
+    headGroup.add(antTip);
+
+    // Arms Group (left and right)
+    const leftArmGroup = new THREE.Group();
+    leftArmGroup.position.set(-1.1, -0.2, 0);
+    robotGroup.add(leftArmGroup);
+    
+    const rightArmGroup = new THREE.Group();
+    rightArmGroup.position.set(1.1, -0.2, 0);
+    robotGroup.add(rightArmGroup);
+
+    // Shoulders
+    const shoulderGeo = new THREE.SphereGeometry(0.3, 16, 16);
+    const leftShoulder = new THREE.Mesh(shoulderGeo, darkMetalMat);
+    leftArmGroup.add(leftShoulder);
+    const rightShoulder = new THREE.Mesh(shoulderGeo, darkMetalMat);
+    rightArmGroup.add(rightShoulder);
+
+    // Upper Arms
+    const upperArmGeo = new THREE.CapsuleGeometry(0.15, 0.6, 8, 16);
+    const leftUpperArm = new THREE.Mesh(upperArmGeo, metalMat);
+    leftUpperArm.position.y = -0.4;
+    leftArmGroup.add(leftUpperArm);
+    
+    const rightUpperArm = new THREE.Mesh(upperArmGeo, metalMat);
+    rightUpperArm.position.y = -0.4;
+    rightArmGroup.add(rightUpperArm);
+
+    // Hands (Claws)
+    const clawGeo = new THREE.TorusGeometry(0.18, 0.08, 8, 16, Math.PI * 1.5);
+    
+    const leftClaw = new THREE.Mesh(clawGeo, darkMetalMat);
+    leftClaw.rotation.x = Math.PI;
+    leftClaw.position.y = -0.9;
+    leftArmGroup.add(leftClaw);
+    
+    const rightClaw = new THREE.Mesh(clawGeo, darkMetalMat);
+    rightClaw.rotation.x = Math.PI;
+    rightClaw.position.y = -0.9;
+    rightArmGroup.add(rightClaw);
     
     // Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
     scene.add(ambientLight);
     
-    const pointLight = new THREE.PointLight(0xa6c8df, 2, 10);
-    pointLight.position.set(2, 3, 4);
+    const pointLight = new THREE.PointLight(0xffffff, 2, 20);
+    pointLight.position.set(5, 5, 5);
     scene.add(pointLight);
     
-    const backLight = new THREE.PointLight(0x52ab98, 2, 10);
-    backLight.position.set(-2, -3, -4);
-    scene.add(backLight);
+    const fillLight = new THREE.PointLight(0x88ccff, 1, 20);
+    fillLight.position.set(-5, 0, 2);
+    scene.add(fillLight);
     
     // Animation loop
     let animationFrameId;
     let time = 0;
     
     const renderLoop = () => {
-      time += 0.01;
+      time += 0.03; // Slightly faster time for this robot
       
-      // Floating animation
-      botCore.position.y = Math.sin(time * 2) * 0.2;
+      // Hover animation
+      robotGroup.position.y = Math.sin(time) * 0.15;
       
-      // Rotation
-      botCore.rotation.y += 0.005;
-      botCore.rotation.z += 0.002;
-      innerCore.rotation.x -= 0.01;
-      innerCore.rotation.y -= 0.015;
+      // Idle head look around
+      const headTargetX = Math.sin(time * 0.5) * 0.2;
+      const headTargetY = Math.sin(time * 0.3) * 0.3;
       
       // React to 'eyesClosed' (typing password)
       if (eyesClosed) {
-        // Dim the inner core and rotate down to simulate privacy mode
-        innerMat.color.setHex(0x2b6777);
-        botCore.rotation.x = THREE.MathUtils.lerp(botCore.rotation.x, 0.5, 0.1);
-        botCore.position.z = THREE.MathUtils.lerp(botCore.position.z, -0.5, 0.1);
+        // Privacy mode: 
+        // 1. Head looks straight down
+        headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, 0.5, 0.1);
+        headGroup.rotation.y = THREE.MathUtils.lerp(headGroup.rotation.y, 0, 0.1);
+        
+        // 2. Arms raise up to cover eyes
+        leftArmGroup.rotation.z = THREE.MathUtils.lerp(leftArmGroup.rotation.z, -2.5, 0.1);
+        leftArmGroup.rotation.x = THREE.MathUtils.lerp(leftArmGroup.rotation.x, -0.5, 0.1);
+        
+        rightArmGroup.rotation.z = THREE.MathUtils.lerp(rightArmGroup.rotation.z, 2.5, 0.1);
+        rightArmGroup.rotation.x = THREE.MathUtils.lerp(rightArmGroup.rotation.x, -0.5, 0.1);
+        
+        // 3. Eyes turn off (squint/scale down) and antenna blinks red
+        leftEye.scale.y = THREE.MathUtils.lerp(leftEye.scale.y, 0.1, 0.2);
+        rightEye.scale.y = THREE.MathUtils.lerp(rightEye.scale.y, 0.1, 0.2);
+        leftEye.scale.x = THREE.MathUtils.lerp(leftEye.scale.x, 0.7, 0.2);
+        rightEye.scale.x = THREE.MathUtils.lerp(rightEye.scale.x, 0.7, 0.2);
+        
+        eyeMat.color.lerp(new THREE.Color(0x64748b), 0.1);
+        eyeMat.emissive.lerp(new THREE.Color(0x334155), 0.1);
+        
+        // Blinking red antenna
+        const blink = Math.sin(time * 5) > 0 ? 1 : 0.2;
+        lightMat.color.setHex(0xef4444);
+        lightMat.emissive.setHex(0xef4444);
+        lightMat.emissiveIntensity = blink;
+        
       } else {
-        // Bright active core
-        innerMat.color.setHex(0xf6e05e);
-        botCore.rotation.x = THREE.MathUtils.lerp(botCore.rotation.x, 0, 0.1);
-        botCore.position.z = THREE.MathUtils.lerp(botCore.position.z, 0, 0.1);
+        // Active mode:
+        // 1. Head looks around
+        headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, headTargetX, 0.05);
+        headGroup.rotation.y = THREE.MathUtils.lerp(headGroup.rotation.y, headTargetY, 0.05);
+        
+        // 2. Arms swing slightly
+        const armSwing = Math.sin(time) * 0.1;
+        leftArmGroup.rotation.z = THREE.MathUtils.lerp(leftArmGroup.rotation.z, 0.2, 0.1);
+        leftArmGroup.rotation.x = THREE.MathUtils.lerp(leftArmGroup.rotation.x, armSwing, 0.1);
+        
+        rightArmGroup.rotation.z = THREE.MathUtils.lerp(rightArmGroup.rotation.z, -0.2, 0.1);
+        rightArmGroup.rotation.x = THREE.MathUtils.lerp(rightArmGroup.rotation.x, -armSwing, 0.1);
+        
+        // 3. Eyes open wide, antenna glows steady yellow/cyan
+        leftEye.scale.y = THREE.MathUtils.lerp(leftEye.scale.y, 1, 0.2);
+        rightEye.scale.y = THREE.MathUtils.lerp(rightEye.scale.y, 1, 0.2);
+        leftEye.scale.x = THREE.MathUtils.lerp(leftEye.scale.x, 1, 0.2);
+        rightEye.scale.x = THREE.MathUtils.lerp(rightEye.scale.x, 1, 0.2);
+        
+        eyeMat.color.lerp(new THREE.Color(0x00f0ff), 0.1);
+        eyeMat.emissive.lerp(new THREE.Color(0x00f0ff), 0.1);
+        
+        lightMat.color.setHex(0xfde047);
+        lightMat.emissive.setHex(0xfde047);
+        lightMat.emissiveIntensity = 1;
       }
       
       renderer.render(scene, camera);
@@ -142,15 +283,14 @@ const RobotCharacter = ({ eyesClosed }) => {
       if (mountRef.current && renderer.domElement) {
         mountRef.current.removeChild(renderer.domElement);
       }
-      geometry.dispose();
-      material.dispose();
-      innerGeo.dispose();
-      innerMat.dispose();
+      // dispose geometries and materials
+      [bodyGeo, neckGeo, headGeo, faceGeo, eyeGeo, antBaseGeo, antStemGeo, antTipGeo, shoulderGeo, upperArmGeo, clawGeo].forEach(g => g.dispose());
+      [metalMat, darkMetalMat, eyeMat, lightMat].forEach(m => m.dispose());
       renderer.dispose();
     };
   }, [eyesClosed]);
 
-  return <div ref={mountRef} style={{ width: 180, height: 216, filter: 'drop-shadow(0 15px 25px rgba(43,103,119,0.3))' }} />;
+  return <div ref={mountRef} style={{ width: 180, height: 216, filter: 'drop-shadow(0 15px 30px rgba(0, 0, 0, 0.15))', transition: 'filter 0.3s ease' }} />;
 };
 
 
