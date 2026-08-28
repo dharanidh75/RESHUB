@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
-import { api, saveAuth } from "./api";
+import { api } from "./api";
 import "./auth.css";
 
 // ── Custom Premium Styled Icons (Apple-like) ────────────────────────────────

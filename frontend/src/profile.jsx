@@ -2,7 +2,9 @@ import { Link, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import "./profile.css";
 import "./loading.css";
-import { clearAuth, api } from "./api";
+import { api } from "./api";
+import { auth } from "./firebase";
+import { signOut } from "firebase/auth";
 
 /* ── Skeleton for profile page ──────────────────────────────────────────── */
 function ProfileSkeleton() {
@@ -176,8 +178,8 @@ function Profile() {
     try {
       await api.deleteAccount(deletePassword);
       setMsg({ type: "success", text: "Account deleted successfully. Redirecting..." });
-      setTimeout(() => {
-        clearAuth();
+      setTimeout(async () => {
+        await signOut(auth);
         navigate("/auth");
       }, 2000);
     } catch (err) {
@@ -187,7 +189,7 @@ function Profile() {
     }
   };
 
-  const handleLogout = () => { clearAuth(); navigate("/auth"); };
+  const handleLogout = async () => { await signOut(auth); navigate("/auth"); };
 
   if (loading) return <ProfileSkeleton />;
 
