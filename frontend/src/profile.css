@@ -68,6 +68,13 @@
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.05);
   transition: 0.3s;
   box-sizing: border-box;
+  color: #333;
+}
+
+.stat-card p {
+  margin: 10px 0 0 0;
+  color: #555;
+  font-weight: 500;
 }
 
 .stat-card:hover {
@@ -87,10 +94,13 @@
   border-radius: 15px;
   margin-bottom: 25px;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.05);
+  color: #333;
 }
 
 .profile-activity h3 {
+  margin-top: 0;
   margin-bottom: 15px;
+  color: #2b6777;
 }
 
 .profile-activity ul {
