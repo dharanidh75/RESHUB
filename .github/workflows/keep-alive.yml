@@ -1,0 +1,16 @@
+name: Keep Render Backend Alive
+
+on:
+  schedule:
+    # Runs every 14 minutes to prevent Render's 15-minute inactivity timeout
+    - cron: "*/14 * * * *"
+  workflow_dispatch: # Allows you to manually trigger the action
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Backend API
+        run: |
+          # Replace the URL below with your actual Render URL
+          curl -s -o /dev/null -w "%{http_code}" https://YOUR-RENDER-BACKEND-URL.onrender.com/ping
