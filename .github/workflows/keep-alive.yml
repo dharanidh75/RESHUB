@@ -13,4 +13,4 @@ jobs:
       - name: Ping Backend API
         run: |
           # Replace the URL below with your actual Render URL
-          curl -s -o /dev/null -w "%{http_code}" https://YOUR-RENDER-BACKEND-URL.onrender.com/ping
+          curl -s -o /dev/null -w "%{http_code}" https://reshub.onrender.com/ping
