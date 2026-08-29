@@ -1,40 +1,110 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { motion, useScroll, useTransform } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
 import * as THREE from 'three';
+import { 
+  FolderLock, 
+  Brain, 
+  Files, 
+  CheckCircle, 
+  Path, 
+  Database, 
+  Globe, 
+  Wrench,
+  Cube,
+  Lightning,
+  TreeStructure,
+  Warning,
+  Atom,
+  Cpu,
+  ShareNetwork,
+  Fire
+} from '@phosphor-icons/react';
 import './presentation.css';
 
-// A helper component to fade text based on scroll position
-const ScrollSection = ({ children, scrollYProgress, index, totalSections }) => {
-  // Each section occupies a fraction of the total scroll
+// --- Img2Threejs Helper ---
+function getParticleShapeText(text, scale = 1.5) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, 1024, 512);
+  
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 160px Inter, sans-serif'; // Bigger font
+  ctx.fillText(text, 512, 256);
+  
+  const imgData = ctx.getImageData(0, 0, 1024, 512);
+  const data = imgData.data;
+  
+  const positions = [];
+  for (let y = 0; y < 512; y += 3) { // Denser sampling
+    for (let x = 0; x < 1024; x += 3) {
+      const i = (y * 1024 + x) * 4;
+      if (data[i] > 128) {
+        // Flat Z for crisp text
+        positions.push((x - 512) * 0.04 * scale, -(y - 256) * 0.04 * scale, 0);
+      }
+    }
+  }
+  return positions;
+}
+
+async function getParticleShapeIcon(IconComponent, scale = 1.2) {
+  const svgString = renderToStaticMarkup(<IconComponent size={300} color="white" weight="regular" />);
+  
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgString);
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.drawImage(img, 106, 106, 300, 300); // Center the 300x300 icon
+      
+      const imgData = ctx.getImageData(0, 0, 512, 512).data;
+      const positions = [];
+      for (let y = 0; y < 512; y += 3) {
+        for (let x = 0; x < 512; x += 3) {
+          const i = (y * 512 + x) * 4;
+          if (imgData[i] > 100) { 
+            // Flat Z for crisp icon
+            positions.push((x - 256) * 0.06 * scale, -(y - 256) * 0.06 * scale, 0);
+          }
+        }
+      }
+      resolve(positions);
+    };
+  });
+}
+
+const ScrollSection = ({ children, scrollYProgress, index, totalSections, fullWidth = false }) => {
   const sectionStart = index / totalSections;
   const sectionPeak = (index + 0.5) / totalSections;
   const sectionEnd = (index + 1) / totalSections;
 
-  // Opacity: fade in leading up to peak, fade out after
   const opacity = useTransform(
     scrollYProgress,
     [sectionStart, sectionPeak - 0.05, sectionPeak + 0.05, sectionEnd],
     [0, 1, 1, 0]
   );
   
-  // Y position: float up slightly as it comes into view
   const y = useTransform(
     scrollYProgress,
     [sectionStart, sectionPeak],
-    [50, 0]
-  );
-
-  // Scale: slight zoom effect
-  const scale = useTransform(
-    scrollYProgress,
-    [sectionStart, sectionPeak, sectionEnd],
-    [0.9, 1, 1.1]
+    [40, 0]
   );
 
   return (
     <div className="pres-section">
-      <motion.div style={{ opacity, y, scale }} className="pres-content-box">
+      <motion.div style={{ opacity, y }} className={fullWidth ? "pres-content-full" : "pres-content-box"}>
         {children}
       </motion.div>
     </div>
@@ -43,150 +113,157 @@ const ScrollSection = ({ children, scrollYProgress, index, totalSections }) => {
 
 export default function Presentation() {
   const canvasRef = useRef(null);
-  const navigate = useNavigate();
-  const { scrollYProgress } = useScroll(); // tracks 0 to 1 over the whole page
-
-  const totalSections = 7;
+  const scrollRef = useRef(null);
+  
+  const { scrollYProgress } = useScroll({ container: scrollRef });
+  const totalSections = 6; 
+  const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
     if (!canvasRef.current) return;
     const container = canvasRef.current;
 
-    // --- THREE.JS SETUP ---
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x020617, 0.03);
-
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-    // Initial camera position
-    camera.position.set(0, 0, 50);
+    
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(0, 0, 30); 
 
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-    renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.domElement.setAttribute('role', 'img');
+    renderer.domElement.setAttribute('aria-label', 'Interactive 3D particle background forming shapes related to the slide content.');
     container.appendChild(renderer.domElement);
 
-    // --- SCENE OBJECTS ---
-    const objectsGroup = new THREE.Group();
-    scene.add(objectsGroup);
-
-    // 1. Chaotic Red Nodes (Section 1: Problem)
-    const redMat = new THREE.MeshStandardMaterial({
-      color: 0xef4444,
-      emissive: 0xef4444,
-      emissiveIntensity: 0.5,
-      roughness: 0.2,
-      metalness: 0.8
-    });
-    for(let i=0; i<30; i++) {
-      const mesh = new THREE.Mesh(new THREE.TetrahedronGeometry(1.5), redMat);
-      mesh.position.set(
-        (Math.random() - 0.5) * 40,
-        (Math.random() - 0.5) * 40,
-        Math.random() * 40 // z between 0 and 40 (closest to camera start)
-      );
-      mesh.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, 0);
-      objectsGroup.add(mesh);
-    }
-
-    // 2. Organized Blue Cubes (Section 2: Solution & Features)
-    const blueMat = new THREE.MeshStandardMaterial({
-      color: 0x00f0ff,
-      emissive: 0x00f0ff,
-      emissiveIntensity: 0.6,
-      transparent: true,
-      opacity: 0.8,
-      roughness: 0.1,
-      metalness: 0.9
-    });
-    for(let i=0; i<40; i++) {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), blueMat);
-      // Positioned further down the Z axis
-      mesh.position.set(
-        (Math.random() - 0.5) * 30,
-        (Math.random() - 0.5) * 30,
-        -50 - Math.random() * 50
-      );
-      objectsGroup.add(mesh);
-    }
-
-    // 3. Central Glowing Core (Section 3: LangGraph Architecture)
-    const coreMat = new THREE.MeshStandardMaterial({
-      color: 0x9333ea,
-      emissive: 0x9333ea,
-      emissiveIntensity: 1.5,
-      wireframe: true
-    });
-    const coreMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(8, 1), coreMat);
-    coreMesh.position.set(0, 0, -150); // Deepest part of the scene
-    objectsGroup.add(coreMesh);
-
-    // Rings around the core
-    const ringMat = new THREE.MeshStandardMaterial({
-      color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 1, side: THREE.DoubleSide
-    });
-    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(12, 0.2, 16, 100), ringMat);
-    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(16, 0.2, 16, 100), ringMat);
-    coreMesh.add(ring1);
-    coreMesh.add(ring2);
-
-    // Lights
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
-    scene.add(ambientLight);
-    const pointLight = new THREE.PointLight(0xffffff, 2, 200);
-    pointLight.position.set(0, 0, 0);
-    scene.add(pointLight);
-
-    // --- ANIMATION & SCROLL BINDING ---
+    let animationFrameId;
+    let particles, geometry, posAttribute, posArray, shapes, maxParticles;
+    const clock = new THREE.Clock();
     let scrollProgress = 0;
-    
-    // Subscribe to framer-motion's scroll progress
+
     const unsubscribeScroll = scrollYProgress.on("change", (latest) => {
       scrollProgress = latest;
     });
 
-    let animationFrameId;
-    let time = 0;
+    async function initParticles() {
+      const shape0 = getParticleShapeText("RESHUB");
+      const shape1 = await getParticleShapeIcon(Warning); 
+      const shape2 = await getParticleShapeIcon(FolderLock); 
+      const shape3 = await getParticleShapeIcon(TreeStructure); 
+      const shape4 = await getParticleShapeIcon(Cube); 
+      const shape5 = getParticleShapeText("THANK YOU");
 
-    const render = () => {
-      time += 0.005;
+      shapes = [shape0, shape1, shape2, shape3, shape4, shape5];
 
-      // 1. Camera Animation based on Scroll
-      // Map scroll progress (0 to 1) to camera Z position (from 60 to -120)
-      const targetZ = 60 - (scrollProgress * 180);
-      camera.position.z += (targetZ - camera.position.z) * 0.05; // smooth interpolation
-      
-      // Add slight banking/rotation to camera based on scroll
-      camera.rotation.z = Math.sin(scrollProgress * Math.PI * 4) * 0.1;
-      camera.position.x = Math.sin(scrollProgress * Math.PI * 2) * 5;
-      camera.position.y = Math.cos(scrollProgress * Math.PI * 2) * 2;
+      maxParticles = 0;
+      shapes.forEach(shape => { if (shape.length / 3 > maxParticles) maxParticles = shape.length / 3; });
+      maxParticles = Math.max(maxParticles, 12000); // Ensure plenty of particles for solidity
 
-      // 2. Continuous object animation
-      coreMesh.rotation.y = time * 0.5;
-      coreMesh.rotation.x = time * 0.2;
-      ring1.rotation.x = Math.PI / 2 + Math.sin(time) * 0.5;
-      ring1.rotation.y = time;
-      ring2.rotation.x = Math.PI / 2 + Math.cos(time) * 0.5;
-      ring2.rotation.y = -time * 0.8;
-
-      // Rotate all other floating objects slowly
-      objectsGroup.children.forEach((child, index) => {
-        if(child !== coreMesh) {
-          child.rotation.x += 0.01;
-          child.rotation.y += 0.01;
-          // Slowly drift them
-          child.position.y += Math.sin(time + index) * 0.02;
+      // Pad all shapes by duplicating existing points (NO random noise)
+      // This makes the shapes dense and solid, eliminating the "smoaky sand" look.
+      shapes.forEach(shape => {
+        const originalLen = shape.length;
+        if (originalLen === 0) return;
+        
+        let i = 0;
+        while (shape.length < maxParticles * 3) {
+          // Duplicate the point, adding a microscopic jitter so they don't perfectly overlap
+          shape.push(
+            shape[i] + (Math.random() - 0.5) * 0.1,
+            shape[i+1] + (Math.random() - 0.5) * 0.1,
+            shape[i+2] + (Math.random() - 0.5) * 0.1
+          );
+          i = (i + 3) % originalLen;
         }
       });
 
-      // Tie pointlight to camera
-      pointLight.position.copy(camera.position);
+      geometry = new THREE.BufferGeometry();
+      const initialPositions = new Float32Array(maxParticles * 3);
+      for(let i=0; i < maxParticles * 3; i++) {
+        initialPositions[i] = shapes[0][i];
+      }
+      
+      geometry.setAttribute('position', new THREE.BufferAttribute(initialPositions, 3));
+      
+      // Much larger size and full opacity to look like solid text
+      const material = new THREE.PointsMaterial({
+        size: 0.25, 
+        color: 0x00f0ff,
+        transparent: true,
+        opacity: 1.0, 
+        depthWrite: false
+      });
+
+      particles = new THREE.Points(geometry, material);
+      particles.position.x = 0; 
+      scene.add(particles);
+
+      posAttribute = geometry.attributes.position;
+      posArray = posAttribute.array;
+      
+      setIsLoaded(true);
+      renderLoop();
+    }
+
+    const renderLoop = () => {
+      const dt = clock.getDelta();
+      
+      const targetIndexFloat = scrollProgress * (totalSections - 1);
+      const targetIndex = Math.floor(targetIndexFloat);
+      const nextIndex = Math.min(targetIndex + 1, totalSections - 1);
+      const transitionPhase = targetIndexFloat - targetIndex;
+
+      // Calculate smooth easing for transition phase
+      // This makes the particles "snap" into place more satisfyingly
+      const easedPhase = transitionPhase < 0.5 
+        ? 2 * transitionPhase * transitionPhase 
+        : 1 - Math.pow(-2 * transitionPhase + 2, 2) / 2;
+
+      const offsetRight = window.innerWidth > 768 ? 14 : 0;
+      
+      let targetPosX = 0;
+      if (targetIndexFloat < 1) {
+        targetPosX = easedPhase * offsetRight;
+      } else if (targetIndexFloat >= 1 && targetIndexFloat < 4) {
+        targetPosX = offsetRight;
+      } else if (targetIndexFloat >= 4) {
+        targetPosX = offsetRight - ((targetIndexFloat - 4) * offsetRight);
+      }
+      
+      particles.position.x += (targetPosX - particles.position.x) * (dt * 5);
+
+      const currentShape = shapes[targetIndex];
+      const nextShape = shapes[nextIndex];
+
+      for (let i = 0; i < maxParticles * 3; i += 3) {
+        const targetX = currentShape[i] + (nextShape[i] - currentShape[i]) * easedPhase;
+        const targetY = currentShape[i+1] + (nextShape[i+1] - currentShape[i+1]) * easedPhase;
+        const targetZ = currentShape[i+2] + (nextShape[i+2] - currentShape[i+2]) * easedPhase;
+        
+        // Only apply noise during the transition, keep it perfectly still when settled
+        const isSettled = (easedPhase < 0.05 || easedPhase > 0.95);
+        const noiseFactor = isSettled ? 0 : 0.5;
+        
+        const noiseX = Math.sin(clock.elapsedTime * 2 + i) * noiseFactor;
+        const noiseY = Math.cos(clock.elapsedTime * 2 + i) * noiseFactor;
+        const noiseZ = Math.sin(clock.elapsedTime * 3 + i) * noiseFactor;
+
+        posArray[i] += ((targetX + noiseX) - posArray[i]) * (dt * 8);
+        posArray[i+1] += ((targetY + noiseY) - posArray[i+1]) * (dt * 8);
+        posArray[i+2] += ((targetZ + noiseZ) - posArray[i+2]) * (dt * 8);
+      }
+
+      posAttribute.needsUpdate = true;
+
+      // Very subtle floating rotation
+      particles.rotation.y = Math.sin(clock.elapsedTime * 0.5) * 0.05;
+      particles.rotation.x = Math.cos(clock.elapsedTime * 0.3) * 0.02;
 
       renderer.render(scene, camera);
-      animationFrameId = requestAnimationFrame(render);
+      animationFrameId = requestAnimationFrame(renderLoop);
     };
-    render();
 
-    // Handle Resize
+    initParticles();
+
     const handleResize = () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
@@ -199,159 +276,167 @@ export default function Presentation() {
       cancelAnimationFrame(animationFrameId);
       window.removeEventListener('resize', handleResize);
       if (container && renderer.domElement) container.removeChild(renderer.domElement);
-      // dispose materials & geometries...
-      redMat.dispose(); blueMat.dispose(); coreMat.dispose(); ringMat.dispose();
+      if (geometry) geometry.dispose();
+      scene.traverse(child => {
+        if (child.isPoints) child.material.dispose();
+      });
       renderer.dispose();
     };
   }, []);
 
   return (
     <>
-      <button className="pres-exit-btn" onClick={() => navigate('/')}>
-        Exit Presentation ✕
-      </button>
-
       <div className="pres-scroll-indicator">
-        <span>Scroll Down</span>
-        <i className="ri-arrow-down-line"></i>
+        <span>Scroll</span>
+        <i className="ri-arrow-down-line" aria-hidden="true"></i>
       </div>
 
       <div ref={canvasRef} className="pres-bg-canvas" />
+      <div className="pres-scrim" style={{ pointerEvents: 'none' }} />
 
-      {/* The scrolling container requires enough height to scroll through all sections */}
-      <div className="pres-scroll-container">
+      {!isLoaded && (
+        <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', zIndex: 100, color: '#00f0ff' }}>
+          Loading Engine...
+        </div>
+      )}
+
+      <div ref={scrollRef} className="pres-scroll-container">
         
-        {/* Section 0: Title */}
         <ScrollSection scrollYProgress={scrollYProgress} index={0} totalSections={totalSections}>
-          <div style={{ textAlign: 'center' }}>
-            <h1 className="pres-title">ResHub</h1>
-            <h2 className="pres-subtitle" style={{ color: '#00f0ff', fontSize: '2.5rem', marginBottom: '1rem' }}>
-              Intelligent, Isolated Project Workspaces
-            </h2>
-            <p className="pres-subtitle">Presented by Dharanidharan J</p>
-          </div>
+          {/* Empty to let the 3D particles be the title */}
         </ScrollSection>
 
-        {/* Section 1: Problem */}
         <ScrollSection scrollYProgress={scrollYProgress} index={1} totalSections={totalSections}>
-          <h2 className="pres-heading">The Problem</h2>
-          <div className="pres-body">
-            <p>Traditional AI tools suffer from <span className="pres-highlight">context bleeding</span> across different projects.</p>
-            <ul>
-              <li>Previous systems lacked isolation: conversations were global.</li>
-              <li>The AI would often confuse unrelated projects, mixing up code, notes, and context.</li>
-              <li>There was no unified way to scope uploaded resources, personal notes, and tasks to specific, separated workspaces.</li>
-            </ul>
+          <h2 className="pres-heading">The Bleed Problem</h2>
+          <div className="pres-feature-grid" style={{ marginTop: '3rem' }}>
+            <div className="pres-feature-card">
+              <Path className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
+              <div className="pres-feature-text">
+                <h4 style={{ color: '#ef4444' }}>Tangled Context</h4>
+                <p>Global AI memory mixes up unrelated projects.</p>
+              </div>
+            </div>
+            <div className="pres-feature-card">
+              <Files className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
+              <div className="pres-feature-text">
+                <h4 style={{ color: '#ef4444' }}>Messy Assets</h4>
+                <p>Notes, files, and tasks scattered randomly.</p>
+              </div>
+            </div>
           </div>
         </ScrollSection>
 
-        {/* Section 2: Solution */}
         <ScrollSection scrollYProgress={scrollYProgress} index={2} totalSections={totalSections}>
-          <h2 className="pres-heading">The Solution</h2>
-          <div className="pres-body">
-            <p>ResHub is a <span className="pres-highlight">multi-agent ecosystem</span> completely scoped by project folders.</p>
-            <ul>
-              <li><strong>Hard Boundaries:</strong> Isolated resources, notes, and tasks ensure a clean context boundary per project.</li>
-              <li><strong>RAG + Agentic Architecture:</strong> Eliminates confusion between projects by only injecting relevant project context.</li>
-              <li><strong>Unified Interface:</strong> Chat, manage tasks, and write notes in one dynamic dashboard.</li>
-            </ul>
-          </div>
-        </ScrollSection>
-
-        {/* Section 3: Features */}
-        <ScrollSection scrollYProgress={scrollYProgress} index={3} totalSections={totalSections}>
-          <h2 className="pres-heading">Core Features</h2>
+          <h2 className="pres-heading">True Isolation</h2>
           <div className="pres-feature-grid">
             <div className="pres-feature-card">
-              <h4>📁 Folders</h4>
-              <p>Dedicated workspaces for complete chat and asset isolation.</p>
+              <FolderLock className="pres-feature-icon" weight="regular" aria-hidden="true" />
+              <div className="pres-feature-text">
+                <h4>Agentic Folders</h4>
+                <p>Absolute boundaries for every single project.</p>
+              </div>
             </div>
             <div className="pres-feature-card">
-              <h4>🧠 Resource RAG</h4>
-              <p>Chat securely with uploaded documents per folder using local ChromaDB.</p>
+              <Database className="pres-feature-icon" weight="regular" aria-hidden="true" />
+              <div className="pres-feature-text">
+                <h4>Scored RAG</h4>
+                <p>AI strictly queries data uploaded to that specific folder.</p>
+              </div>
             </div>
             <div className="pres-feature-card">
-              <h4>📝 Notes & Summaries</h4>
-              <p>Auto-generated document synthesis and personal markdown notes.</p>
+              <CheckCircle className="pres-feature-icon" weight="regular" aria-hidden="true" />
+              <div className="pres-feature-text">
+                <h4>Scoped Tasks</h4>
+                <p>To-do lists integrated securely into the workspace.</p>
+              </div>
             </div>
             <div className="pres-feature-card">
-              <h4>✅ Tasks</h4>
-              <p>Integrated Todo management specific to each project.</p>
-            </div>
-            <div className="pres-feature-card" style={{ gridColumn: "1 / -1" }}>
-              <h4>🧬 Soul Memory</h4>
-              <p>Long-term, hybrid-retrieval memory (BM25 + Semantic) that learns your preferences across sessions through background distillation.</p>
+              <Brain className="pres-feature-icon" weight="regular" aria-hidden="true" />
+              <div className="pres-feature-text">
+                <h4>Soul Memory</h4>
+                <p>The AI distills background preferences automatically.</p>
+              </div>
             </div>
           </div>
         </ScrollSection>
 
-        {/* Section 4: Under the Hood */}
-        <ScrollSection scrollYProgress={scrollYProgress} index={4} totalSections={totalSections}>
-          <h2 className="pres-heading">Under the Hood</h2>
-          <div className="pres-body">
-            <p>ResHub is powered by a robust, open-source stack:</p>
-            <ul>
-              <li><span className="pres-highlight">State Machine:</span> LangGraph orchestrating specialized agents.</li>
-              <li><span className="pres-highlight">Inference:</span> Groq-powered fast generation (using <code>openai/gpt-oss-20b</code>).</li>
-              <li><span className="pres-highlight">Vector Store:</span> ChromaDB for fast local embeddings and semantic RAG.</li>
-              <li><span className="pres-highlight">Frontend:</span> React + Vite + Three.js for dynamic UI/UX.</li>
-              <li><span className="pres-highlight">Backend:</span> FastAPI with PostgreSQL and Firebase Auth.</li>
-            </ul>
+        <ScrollSection scrollYProgress={scrollYProgress} index={3} totalSections={totalSections} fullWidth={true}>
+          <h2 className="pres-heading" style={{ textAlign: 'center' }}>Agent Architecture</h2>
+          <div className="pres-diagram" style={{ justifyContent: 'center' }}>
+            <div className="pres-node">
+              <Brain weight="regular" className="pres-node-icon" aria-hidden="true" />
+              <div className="pres-node-title">Memory</div>
+              <div className="pres-node-desc">Distills context</div>
+            </div>
+            
+            <TreeStructure weight="bold" className="pres-arrow" aria-hidden="true" />
+            
+            <div className="pres-diagram-stack">
+              <div className="pres-node" style={{ width: '220px' }}>
+                <Path weight="regular" className="pres-node-icon" aria-hidden="true" />
+                <div className="pres-node-title">Classifier</div>
+                <div className="pres-node-desc">Routes User Intent</div>
+              </div>
+            </div>
+
+            <TreeStructure weight="bold" className="pres-arrow" aria-hidden="true" />
+
+            <div className="pres-diagram-stack">
+              <div className="pres-node">
+                <Wrench weight="regular" className="pres-node-icon" aria-hidden="true" />
+                <div className="pres-node-title">Executor</div>
+                <div className="pres-node-desc">DB Tools</div>
+              </div>
+              <div className="pres-node">
+                <Globe weight="regular" className="pres-node-icon" aria-hidden="true" />
+                <div className="pres-node-title">Search</div>
+                <div className="pres-node-desc">DuckDuckGo</div>
+              </div>
+              <div className="pres-node">
+                <Lightning weight="regular" className="pres-node-icon" aria-hidden="true" />
+                <div className="pres-node-title">Generator</div>
+                <div className="pres-node-desc">Streams Response</div>
+              </div>
+            </div>
           </div>
         </ScrollSection>
 
-        {/* Section 5: Architecture */}
+        <ScrollSection scrollYProgress={scrollYProgress} index={4} totalSections={totalSections} fullWidth={true}>
+          <h2 className="pres-heading" style={{ textAlign: 'center' }}>The Tech Stack</h2>
+          <div className="pres-tech-grid">
+            <div className="pres-tech-card">
+              <Atom weight="regular" className="pres-tech-icon" color="#61dafb" aria-hidden="true" />
+              <div className="pres-tech-name">React + Vite</div>
+            </div>
+            <div className="pres-tech-card">
+              <Cube weight="regular" className="pres-tech-icon" color="#00f0ff" aria-hidden="true" />
+              <div className="pres-tech-name">Three.js</div>
+            </div>
+            <div className="pres-tech-card">
+              <Lightning weight="regular" className="pres-tech-icon" color="#009688" aria-hidden="true" />
+              <div className="pres-tech-name">FastAPI</div>
+            </div>
+            <div className="pres-tech-card">
+              <ShareNetwork weight="regular" className="pres-tech-icon" color="#f28b25" aria-hidden="true" />
+              <div className="pres-tech-name">LangGraph</div>
+            </div>
+            <div className="pres-tech-card">
+              <Cpu weight="regular" className="pres-tech-icon" color="#ffffff" aria-hidden="true" />
+              <div className="pres-tech-name">Groq API</div>
+            </div>
+            <div className="pres-tech-card">
+              <Database weight="regular" className="pres-tech-icon" color="#f58220" aria-hidden="true" />
+              <div className="pres-tech-name">ChromaDB</div>
+            </div>
+            <div className="pres-tech-card">
+              <Fire weight="regular" className="pres-tech-icon" color="#ffca28" aria-hidden="true" />
+              <div className="pres-tech-name">Firebase Auth</div>
+            </div>
+          </div>
+        </ScrollSection>
+
         <ScrollSection scrollYProgress={scrollYProgress} index={5} totalSections={totalSections}>
-          <h2 className="pres-heading">Agent Architecture</h2>
-          <p className="pres-body">User Input + Memory Context ➔ <span className="pres-highlight">LangGraph</span> routes to:</p>
-          <div className="pres-agent-grid">
-            <div className="pres-agent-node">
-              <div className="pres-agent-icon">🔀</div>
-              <div className="pres-agent-info">
-                <h3>Classifier Agent</h3>
-                <p>Parses user intent and extracts required tool arguments.</p>
-              </div>
-            </div>
-            <div className="pres-agent-node" style={{ marginLeft: "3rem" }}>
-              <div className="pres-agent-icon">⚙️</div>
-              <div className="pres-agent-info">
-                <h3>Tool Executor Agent</h3>
-                <p>Modifies the database (CRUD for folders, notes, tasks, summaries).</p>
-              </div>
-            </div>
-            <div className="pres-agent-node" style={{ marginLeft: "3rem" }}>
-              <div className="pres-agent-icon">🌐</div>
-              <div className="pres-agent-info">
-                <h3>Web Search Agent</h3>
-                <p>DuckDuckGo fallback when local resources don't have the answer.</p>
-              </div>
-            </div>
-            <div className="pres-agent-node" style={{ marginLeft: "3rem" }}>
-              <div className="pres-agent-icon">✨</div>
-              <div className="pres-agent-info">
-                <h3>Generative Agent</h3>
-                <p>Streams the final conversational RAG response to the UI.</p>
-              </div>
-            </div>
-            <div className="pres-agent-node">
-              <div className="pres-agent-icon">🧠</div>
-              <div className="pres-agent-info">
-                <h3>Memory Agent</h3>
-                <p>Runs in the background, distills chats, and updates long-term "Soul" memory.</p>
-              </div>
-            </div>
-          </div>
-        </ScrollSection>
-
-        {/* Section 6: Conclusion */}
-        <ScrollSection scrollYProgress={scrollYProgress} index={6} totalSections={totalSections}>
-          <div style={{ textAlign: 'center' }}>
-            <h1 className="pres-title" style={{ fontSize: '6rem' }}>Thank You.</h1>
-            <p className="pres-subtitle" style={{ fontSize: '2rem', marginTop: '2rem', color: '#cbd5e1' }}>
-              ResHub turns messy, global AI chats into<br />organized, focused, and powerful project workspaces.
-            </p>
-            <p className="pres-highlight" style={{ marginTop: '4rem', fontSize: '1.8rem' }}>— Dharanidharan J</p>
-          </div>
+           {/* Empty to let the 3D particles be the title */}
         </ScrollSection>
 
       </div>
