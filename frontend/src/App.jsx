@@ -4,6 +4,7 @@ import { Route, Routes, Link, useNavigate, Navigate } from "react-router-dom";
 import Profile from "./profile";
 import ProjectFolder from "./project_folder";
 import Auth from "./auth";
+import Presentation from "./presentation";
 import trash_b from "./assets/trash_bin.png";
 import { api, isLoggedIn } from "./api";
 import { v4 as uuidv4 } from "uuid";
@@ -129,6 +130,9 @@ function App() {
       <Route path="/" element={<ProtectedRoute user={user}><Home /></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute user={user}><Profile /></ProtectedRoute>} />
       <Route path="/project_folder/:folderId" element={<ProtectedRoute user={user}><ProjectFolder /></ProtectedRoute>} />
+      
+      {/* Interactive Presentation Route */}
+      <Route path="/presentation" element={<Presentation />} />
 
       {/* Fallback Catch-All Route */}
       <Route path="*" element={<Navigate to="/" replace />} />
