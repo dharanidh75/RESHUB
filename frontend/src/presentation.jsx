@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { motion, useScroll, useTransform } from 'framer-motion';
+import { motion, useScroll, useTransform, useInView } from 'framer-motion';
 import * as THREE from 'three';
 import { 
   FolderLock, 
   Brain, 
   Files, 
   CheckCircle, 
-  Path, 
+  Path as PathIcon, 
   Database, 
   Globe, 
   Wrench,
@@ -18,7 +18,16 @@ import {
   Atom,
   Cpu,
   ShareNetwork,
-  Fire
+  Fire,
+  User,
+  Check,
+  Notepad,
+  DownloadSimple,
+  ListChecks,
+  ClockCounterClockwise,
+  Folders,
+  TextAa,
+  Robot
 } from '@phosphor-icons/react';
 import './presentation.css';
 
@@ -35,18 +44,17 @@ function getParticleShapeText(text, scale = 1.5) {
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '900 160px Inter, sans-serif'; // Bigger font
+  ctx.font = '900 160px Inter, sans-serif'; 
   ctx.fillText(text, 512, 256);
   
   const imgData = ctx.getImageData(0, 0, 1024, 512);
   const data = imgData.data;
   
   const positions = [];
-  for (let y = 0; y < 512; y += 3) { // Denser sampling
+  for (let y = 0; y < 512; y += 3) { 
     for (let x = 0; x < 1024; x += 3) {
       const i = (y * 1024 + x) * 4;
       if (data[i] > 128) {
-        // Flat Z for crisp text
         positions.push((x - 512) * 0.04 * scale, -(y - 256) * 0.04 * scale, 0);
       }
     }
@@ -67,7 +75,7 @@ async function getParticleShapeIcon(IconComponent, scale = 1.2) {
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, 512, 512);
-      ctx.drawImage(img, 106, 106, 300, 300); // Center the 300x300 icon
+      ctx.drawImage(img, 106, 106, 300, 300); 
       
       const imgData = ctx.getImageData(0, 0, 512, 512).data;
       const positions = [];
@@ -75,7 +83,6 @@ async function getParticleShapeIcon(IconComponent, scale = 1.2) {
         for (let x = 0; x < 512; x += 3) {
           const i = (y * 512 + x) * 4;
           if (imgData[i] > 100) { 
-            // Flat Z for crisp icon
             positions.push((x - 256) * 0.06 * scale, -(y - 256) * 0.06 * scale, 0);
           }
         }
@@ -111,12 +118,101 @@ const ScrollSection = ({ children, scrollYProgress, index, totalSections, fullWi
   );
 };
 
+// SVG Animated Diagram Component
+const AnimatedWorkflow = () => {
+  const containerRef = useRef(null);
+  const isInView = useInView(containerRef, { once: false, margin: "-20%" });
+
+  const pathVariants = {
+    hidden: { pathLength: 0, opacity: 0 },
+    visible: { 
+      pathLength: 1, 
+      opacity: 0.5,
+      transition: { duration: 1.5, ease: "easeInOut" }
+    }
+  };
+
+  const dotVariants = {
+    animate: {
+      offsetDistance: ["0%", "100%"],
+      transition: {
+        duration: 3,
+        ease: "linear",
+        repeat: Infinity
+      }
+    }
+  };
+
+  const NodeObj = ({ x, y, icon: Icon, title, desc, delay }) => (
+    <foreignObject x={x - 70} y={y - 70} width="140" height="140">
+      <motion.div 
+        initial={{ scale: 0, opacity: 0 }}
+        animate={isInView ? { scale: 1, opacity: 1 } : { scale: 0, opacity: 0 }}
+        transition={{ delay, duration: 0.5, type: "spring" }}
+        className="pres-workflow-node"
+      >
+        <Icon weight="regular" className="pres-node-icon" aria-hidden="true" />
+        <div className="pres-node-title">{title}</div>
+        <div className="pres-node-desc">{desc}</div>
+      </motion.div>
+    </foreignObject>
+  );
+
+  return (
+    <div ref={containerRef} className="pres-workflow-container">
+      <svg viewBox="0 0 1000 600" className="pres-workflow-svg">
+        <defs>
+          <linearGradient id="lineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#9333ea" />
+            <stop offset="50%" stopColor="#3b82f6" />
+            <stop offset="100%" stopColor="#00f0ff" />
+          </linearGradient>
+          <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="5" result="blur" />
+            <feComposite in="SourceGraphic" in2="blur" operator="over" />
+          </filter>
+        </defs>
+
+        <motion.path id="p1" d="M 120 300 L 250 300" stroke="url(#lineGrad)" strokeWidth="3" fill="none" 
+          variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
+        <motion.path id="p2" d="M 390 300 L 500 300" stroke="url(#lineGrad)" strokeWidth="3" fill="none" 
+          variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
+        <motion.path id="p3" d="M 640 300 C 700 300, 700 150, 760 150" stroke="url(#lineGrad)" strokeWidth="3" fill="none" 
+          variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
+        <motion.path id="p4" d="M 640 300 L 760 300" stroke="url(#lineGrad)" strokeWidth="3" fill="none" 
+          variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
+        <motion.path id="p5" d="M 640 300 C 700 300, 700 450, 760 450" stroke="url(#lineGrad)" strokeWidth="3" fill="none" 
+          variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
+
+        <NodeObj x={120} y={300} icon={User} title="Input" desc="User Query" delay={0.1} />
+        <NodeObj x={320} y={300} icon={Brain} title="Memory" desc="Hybrid Context" delay={0.3} />
+        <NodeObj x={570} y={300} icon={PathIcon} title="Classifier" desc="Intent Router" delay={0.5} />
+        <NodeObj x={830} y={150} icon={Wrench} title="Executor" desc="DB Tools" delay={0.7} />
+        <NodeObj x={830} y={300} icon={Globe} title="Search" desc="DuckDuckGo" delay={0.8} />
+        <NodeObj x={830} y={450} icon={Lightning} title="Generator" desc="LLM Stream" delay={0.9} />
+
+        {isInView && (
+          <>
+            <motion.circle r="4" fill="#fff" filter="url(#glow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 120 300 L 250 300')" }} />
+            <motion.circle r="4" fill="#fff" filter="url(#glow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 390 300 L 500 300')" }} />
+            <motion.circle r="4" fill="#fff" filter="url(#glow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 640 300 C 700 300, 700 150, 760 150')" }} />
+            <motion.circle r="4" fill="#fff" filter="url(#glow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 640 300 L 760 300')" }} />
+            <motion.circle r="4" fill="#fff" filter="url(#glow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 640 300 C 700 300, 700 450, 760 450')" }} />
+          </>
+        )}
+      </svg>
+    </div>
+  );
+};
+
+
 export default function Presentation() {
   const canvasRef = useRef(null);
   const scrollRef = useRef(null);
   
   const { scrollYProgress } = useScroll({ container: scrollRef });
-  const totalSections = 6; 
+  // Updated total sections to 7 to accommodate the new Features slide
+  const totalSections = 7; 
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
@@ -146,27 +242,25 @@ export default function Presentation() {
 
     async function initParticles() {
       const shape0 = getParticleShapeText("RESHUB");
-      const shape1 = await getParticleShapeIcon(Warning); 
-      const shape2 = await getParticleShapeIcon(FolderLock); 
-      const shape3 = await getParticleShapeIcon(TreeStructure); 
-      const shape4 = await getParticleShapeIcon(Cube); 
-      const shape5 = getParticleShapeText("THANK YOU");
+      const shape1 = await getParticleShapeIcon(Warning); // Problem
+      const shape2 = await getParticleShapeIcon(FolderLock); // True Isolation
+      const shape3 = await getParticleShapeIcon(ListChecks); // Project Features
+      const shape4 = await getParticleShapeIcon(ShareNetwork); // Architecture
+      const shape5 = await getParticleShapeIcon(Cube); // Tech Stack
+      const shape6 = getParticleShapeText("THANK YOU");
 
-      shapes = [shape0, shape1, shape2, shape3, shape4, shape5];
+      shapes = [shape0, shape1, shape2, shape3, shape4, shape5, shape6];
 
       maxParticles = 0;
       shapes.forEach(shape => { if (shape.length / 3 > maxParticles) maxParticles = shape.length / 3; });
-      maxParticles = Math.max(maxParticles, 12000); // Ensure plenty of particles for solidity
+      maxParticles = Math.max(maxParticles, 12000); 
 
-      // Pad all shapes by duplicating existing points (NO random noise)
-      // This makes the shapes dense and solid, eliminating the "smoaky sand" look.
       shapes.forEach(shape => {
         const originalLen = shape.length;
         if (originalLen === 0) return;
         
         let i = 0;
         while (shape.length < maxParticles * 3) {
-          // Duplicate the point, adding a microscopic jitter so they don't perfectly overlap
           shape.push(
             shape[i] + (Math.random() - 0.5) * 0.1,
             shape[i+1] + (Math.random() - 0.5) * 0.1,
@@ -184,7 +278,6 @@ export default function Presentation() {
       
       geometry.setAttribute('position', new THREE.BufferAttribute(initialPositions, 3));
       
-      // Much larger size and full opacity to look like solid text
       const material = new THREE.PointsMaterial({
         size: 0.25, 
         color: 0x00f0ff,
@@ -212,8 +305,6 @@ export default function Presentation() {
       const nextIndex = Math.min(targetIndex + 1, totalSections - 1);
       const transitionPhase = targetIndexFloat - targetIndex;
 
-      // Calculate smooth easing for transition phase
-      // This makes the particles "snap" into place more satisfyingly
       const easedPhase = transitionPhase < 0.5 
         ? 2 * transitionPhase * transitionPhase 
         : 1 - Math.pow(-2 * transitionPhase + 2, 2) / 2;
@@ -222,11 +313,12 @@ export default function Presentation() {
       
       let targetPosX = 0;
       if (targetIndexFloat < 1) {
-        targetPosX = easedPhase * offsetRight;
-      } else if (targetIndexFloat >= 1 && targetIndexFloat < 4) {
-        targetPosX = offsetRight;
-      } else if (targetIndexFloat >= 4) {
-        targetPosX = offsetRight - ((targetIndexFloat - 4) * offsetRight);
+        targetPosX = easedPhase * offsetRight; // 0 to 1
+      } else if (targetIndexFloat >= 1 && targetIndexFloat < totalSections - 2) {
+        targetPosX = offsetRight; // 1, 2, 3, 4 are offset to right
+      } else if (targetIndexFloat >= totalSections - 2) {
+        // transitioning from 5 to 6
+        targetPosX = offsetRight - ((targetIndexFloat - (totalSections - 2)) * offsetRight);
       }
       
       particles.position.x += (targetPosX - particles.position.x) * (dt * 5);
@@ -239,7 +331,6 @@ export default function Presentation() {
         const targetY = currentShape[i+1] + (nextShape[i+1] - currentShape[i+1]) * easedPhase;
         const targetZ = currentShape[i+2] + (nextShape[i+2] - currentShape[i+2]) * easedPhase;
         
-        // Only apply noise during the transition, keep it perfectly still when settled
         const isSettled = (easedPhase < 0.05 || easedPhase > 0.95);
         const noiseFactor = isSettled ? 0 : 0.5;
         
@@ -254,7 +345,6 @@ export default function Presentation() {
 
       posAttribute.needsUpdate = true;
 
-      // Very subtle floating rotation
       particles.rotation.y = Math.sin(clock.elapsedTime * 0.5) * 0.05;
       particles.rotation.x = Math.cos(clock.elapsedTime * 0.3) * 0.02;
 
@@ -302,15 +392,16 @@ export default function Presentation() {
 
       <div ref={scrollRef} className="pres-scroll-container">
         
+        {/* SLIDE 0: TITLE */}
         <ScrollSection scrollYProgress={scrollYProgress} index={0} totalSections={totalSections}>
-          {/* Empty to let the 3D particles be the title */}
         </ScrollSection>
 
+        {/* SLIDE 1: BLEED PROBLEM */}
         <ScrollSection scrollYProgress={scrollYProgress} index={1} totalSections={totalSections}>
           <h2 className="pres-heading">The Bleed Problem</h2>
           <div className="pres-feature-grid" style={{ marginTop: '3rem' }}>
             <div className="pres-feature-card">
-              <Path className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
+              <Warning className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
               <div className="pres-feature-text">
                 <h4 style={{ color: '#ef4444' }}>Tangled Context</h4>
                 <p>Global AI memory mixes up unrelated projects.</p>
@@ -326,6 +417,7 @@ export default function Presentation() {
           </div>
         </ScrollSection>
 
+        {/* SLIDE 2: TRUE ISOLATION (Restored to original philosophical features) */}
         <ScrollSection scrollYProgress={scrollYProgress} index={2} totalSections={totalSections}>
           <h2 className="pres-heading">True Isolation</h2>
           <div className="pres-feature-grid">
@@ -360,48 +452,45 @@ export default function Presentation() {
           </div>
         </ScrollSection>
 
+        {/* SLIDE 3: COMPREHENSIVE FEATURES (New Slide) */}
         <ScrollSection scrollYProgress={scrollYProgress} index={3} totalSections={totalSections} fullWidth={true}>
-          <h2 className="pres-heading" style={{ textAlign: 'center' }}>Agent Architecture</h2>
-          <div className="pres-diagram" style={{ justifyContent: 'center' }}>
-            <div className="pres-node">
-              <Brain weight="regular" className="pres-node-icon" aria-hidden="true" />
-              <div className="pres-node-title">Memory</div>
-              <div className="pres-node-desc">Distills context</div>
+          <h2 className="pres-heading" style={{ textAlign: 'center' }}>Workspace Features</h2>
+          <div className="pres-tech-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+            <div className="pres-tech-card" style={{ gap: '0.5rem' }}>
+              <Folders weight="regular" className="pres-tech-icon" color="#9333ea" aria-hidden="true" />
+              <div className="pres-tech-name" style={{ textAlign: 'center' }}>Multiple Project<br/>Handling</div>
             </div>
-            
-            <TreeStructure weight="bold" className="pres-arrow" aria-hidden="true" />
-            
-            <div className="pres-diagram-stack">
-              <div className="pres-node" style={{ width: '220px' }}>
-                <Path weight="regular" className="pres-node-icon" aria-hidden="true" />
-                <div className="pres-node-title">Classifier</div>
-                <div className="pres-node-desc">Routes User Intent</div>
-              </div>
+            <div className="pres-tech-card" style={{ gap: '0.5rem' }}>
+              <ClockCounterClockwise weight="regular" className="pres-tech-icon" color="#3b82f6" aria-hidden="true" />
+              <div className="pres-tech-name" style={{ textAlign: 'center' }}>Sessions &<br/>History</div>
             </div>
-
-            <TreeStructure weight="bold" className="pres-arrow" aria-hidden="true" />
-
-            <div className="pres-diagram-stack">
-              <div className="pres-node">
-                <Wrench weight="regular" className="pres-node-icon" aria-hidden="true" />
-                <div className="pres-node-title">Executor</div>
-                <div className="pres-node-desc">DB Tools</div>
-              </div>
-              <div className="pres-node">
-                <Globe weight="regular" className="pres-node-icon" aria-hidden="true" />
-                <div className="pres-node-title">Search</div>
-                <div className="pres-node-desc">DuckDuckGo</div>
-              </div>
-              <div className="pres-node">
-                <Lightning weight="regular" className="pres-node-icon" aria-hidden="true" />
-                <div className="pres-node-title">Generator</div>
-                <div className="pres-node-desc">Streams Response</div>
-              </div>
+            <div className="pres-tech-card" style={{ gap: '0.5rem' }}>
+              <ListChecks weight="regular" className="pres-tech-icon" color="#00f0ff" aria-hidden="true" />
+              <div className="pres-tech-name" style={{ textAlign: 'center' }}>Automated<br/>To-Do Lists</div>
+            </div>
+            <div className="pres-tech-card" style={{ gap: '0.5rem' }}>
+              <Notepad weight="regular" className="pres-tech-icon" color="#61dafb" aria-hidden="true" />
+              <div className="pres-tech-name" style={{ textAlign: 'center' }}>Integrated<br/>Notes</div>
+            </div>
+            <div className="pres-tech-card" style={{ gap: '0.5rem' }}>
+              <DownloadSimple weight="regular" className="pres-tech-icon" color="#f28b25" aria-hidden="true" />
+              <div className="pres-tech-name" style={{ textAlign: 'center' }}>Generating<br/>Summaries</div>
+            </div>
+            <div className="pres-tech-card" style={{ gap: '0.5rem' }}>
+              <Robot weight="regular" className="pres-tech-icon" color="#009688" aria-hidden="true" />
+              <div className="pres-tech-name" style={{ textAlign: 'center' }}>Personalized<br/>RAG Q&A</div>
             </div>
           </div>
         </ScrollSection>
 
+        {/* SLIDE 4: ARCHITECTURE */}
         <ScrollSection scrollYProgress={scrollYProgress} index={4} totalSections={totalSections} fullWidth={true}>
+          <h2 className="pres-heading" style={{ textAlign: 'center', marginBottom: '0' }}>Agent Architecture</h2>
+          <AnimatedWorkflow />
+        </ScrollSection>
+
+        {/* SLIDE 5: TECH STACK */}
+        <ScrollSection scrollYProgress={scrollYProgress} index={5} totalSections={totalSections} fullWidth={true}>
           <h2 className="pres-heading" style={{ textAlign: 'center' }}>The Tech Stack</h2>
           <div className="pres-tech-grid">
             <div className="pres-tech-card">
@@ -435,8 +524,8 @@ export default function Presentation() {
           </div>
         </ScrollSection>
 
-        <ScrollSection scrollYProgress={scrollYProgress} index={5} totalSections={totalSections}>
-           {/* Empty to let the 3D particles be the title */}
+        {/* SLIDE 6: THANK YOU */}
+        <ScrollSection scrollYProgress={scrollYProgress} index={6} totalSections={totalSections}>
         </ScrollSection>
 
       </div>
