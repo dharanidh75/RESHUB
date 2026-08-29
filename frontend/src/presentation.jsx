@@ -19,7 +19,6 @@ import {
   Cpu,
   ShareNetwork,
   Fire,
-  User,
   Check,
   Notepad,
   DownloadSimple,
@@ -27,7 +26,11 @@ import {
   ClockCounterClockwise,
   Folders,
   TextAa,
-  Robot
+  Robot,
+  AppWindow,
+  Lightbulb,
+  FileText,
+  User
 } from '@phosphor-icons/react';
 import './presentation.css';
 
@@ -399,19 +402,47 @@ export default function Presentation() {
         {/* SLIDE 1: BLEED PROBLEM */}
         <ScrollSection scrollYProgress={scrollYProgress} index={1} totalSections={totalSections}>
           <h2 className="pres-heading">The Bleed Problem</h2>
-          <div className="pres-feature-grid" style={{ marginTop: '3rem' }}>
-            <div className="pres-feature-card">
+          <div className="pres-feature-grid" style={{ marginTop: '1.5rem', gap: '1rem' }}>
+            <div className="pres-feature-card" style={{ padding: '1rem' }}>
               <Warning className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
               <div className="pres-feature-text">
-                <h4 style={{ color: '#ef4444' }}>Tangled Context</h4>
-                <p>Global AI memory mixes up unrelated projects.</p>
+                <h4 style={{ color: '#ef4444', fontSize: '1.1rem' }}>Tangled Context</h4>
+                <p style={{ fontSize: '0.9rem' }}>Global AI memory mixes up unrelated projects.</p>
               </div>
             </div>
-            <div className="pres-feature-card">
+            <div className="pres-feature-card" style={{ padding: '1rem' }}>
               <Files className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
               <div className="pres-feature-text">
-                <h4 style={{ color: '#ef4444' }}>Messy Assets</h4>
-                <p>Notes, files, and tasks scattered randomly.</p>
+                <h4 style={{ color: '#ef4444', fontSize: '1.1rem' }}>Scattered Assets</h4>
+                <p style={{ fontSize: '0.9rem' }}>Notes, files, and tasks scattered across apps.</p>
+              </div>
+            </div>
+            <div className="pres-feature-card" style={{ padding: '1rem' }}>
+              <AppWindow className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
+              <div className="pres-feature-text">
+                <h4 style={{ color: '#ef4444', fontSize: '1.1rem' }}>App Fatigue</h4>
+                <p style={{ fontSize: '0.9rem' }}>Constant context switching destroys focus.</p>
+              </div>
+            </div>
+            <div className="pres-feature-card" style={{ padding: '1rem' }}>
+              <Robot className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
+              <div className="pres-feature-text">
+                <h4 style={{ color: '#ef4444', fontSize: '1.1rem' }}>Generic Output</h4>
+                <p style={{ fontSize: '0.9rem' }}>Standard AIs lack niche, project-specific depth.</p>
+              </div>
+            </div>
+            <div className="pres-feature-card" style={{ padding: '1rem' }}>
+              <Lightbulb className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
+              <div className="pres-feature-text">
+                <h4 style={{ color: '#ef4444', fontSize: '1.1rem' }}>Lost Ideas</h4>
+                <p style={{ fontSize: '0.9rem' }}>Fleeting thoughts vanish without a scoped workspace.</p>
+              </div>
+            </div>
+            <div className="pres-feature-card" style={{ padding: '1rem' }}>
+              <FileText className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
+              <div className="pres-feature-text">
+                <h4 style={{ color: '#ef4444', fontSize: '1.1rem' }}>Tedious Formatting</h4>
+                <p style={{ fontSize: '0.9rem' }}>Hours wasted collating chat logs into documents.</p>
               </div>
             </div>
           </div>
@@ -452,33 +483,32 @@ export default function Presentation() {
           </div>
         </ScrollSection>
 
-        {/* SLIDE 3: COMPREHENSIVE FEATURES (New Slide) */}
-        <ScrollSection scrollYProgress={scrollYProgress} index={3} totalSections={totalSections} fullWidth={true}>
-          <h2 className="pres-heading" style={{ textAlign: 'center' }}>Workspace Features</h2>
-          <div className="pres-tech-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
-            <div className="pres-tech-card" style={{ gap: '0.5rem' }}>
+        <ScrollSection scrollYProgress={scrollYProgress} index={3} totalSections={totalSections}>
+          <h2 className="pres-heading">Workspace Features</h2>
+          <div className="pres-tech-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: '1.5rem', marginTop: '2rem' }}>
+            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
               <Folders weight="regular" className="pres-tech-icon" color="#9333ea" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center' }}>Multiple Project<br/>Handling</div>
+              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Multiple Project<br/>Handling</div>
             </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem' }}>
+            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
               <ClockCounterClockwise weight="regular" className="pres-tech-icon" color="#3b82f6" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center' }}>Sessions &<br/>History</div>
+              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Sessions &<br/>History</div>
             </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem' }}>
+            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
               <ListChecks weight="regular" className="pres-tech-icon" color="#00f0ff" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center' }}>Automated<br/>To-Do Lists</div>
+              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Automated<br/>To-Do Lists</div>
             </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem' }}>
+            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
               <Notepad weight="regular" className="pres-tech-icon" color="#61dafb" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center' }}>Integrated<br/>Notes</div>
+              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Integrated<br/>Notes</div>
             </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem' }}>
+            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
               <DownloadSimple weight="regular" className="pres-tech-icon" color="#f28b25" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center' }}>Generating<br/>Summaries</div>
+              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Generating<br/>Summaries</div>
             </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem' }}>
+            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
               <Robot weight="regular" className="pres-tech-icon" color="#009688" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center' }}>Personalized<br/>RAG Q&A</div>
+              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Personalized<br/>RAG Q&A</div>
             </div>
           </div>
         </ScrollSection>
@@ -490,36 +520,36 @@ export default function Presentation() {
         </ScrollSection>
 
         {/* SLIDE 5: TECH STACK */}
-        <ScrollSection scrollYProgress={scrollYProgress} index={5} totalSections={totalSections} fullWidth={true}>
-          <h2 className="pres-heading" style={{ textAlign: 'center' }}>The Tech Stack</h2>
-          <div className="pres-tech-grid">
-            <div className="pres-tech-card">
+        <ScrollSection scrollYProgress={scrollYProgress} index={5} totalSections={totalSections}>
+          <h2 className="pres-heading">The Tech Stack</h2>
+          <div className="pres-tech-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: '1.5rem', marginTop: '2rem' }}>
+            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
               <Atom weight="regular" className="pres-tech-icon" color="#61dafb" aria-hidden="true" />
-              <div className="pres-tech-name">React + Vite</div>
+              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>React + Vite</div>
             </div>
-            <div className="pres-tech-card">
+            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
               <Cube weight="regular" className="pres-tech-icon" color="#00f0ff" aria-hidden="true" />
-              <div className="pres-tech-name">Three.js</div>
+              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Three.js</div>
             </div>
-            <div className="pres-tech-card">
+            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
               <Lightning weight="regular" className="pres-tech-icon" color="#009688" aria-hidden="true" />
-              <div className="pres-tech-name">FastAPI</div>
+              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>FastAPI</div>
             </div>
-            <div className="pres-tech-card">
+            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
               <ShareNetwork weight="regular" className="pres-tech-icon" color="#f28b25" aria-hidden="true" />
-              <div className="pres-tech-name">LangGraph</div>
+              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>LangGraph</div>
             </div>
-            <div className="pres-tech-card">
+            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
               <Cpu weight="regular" className="pres-tech-icon" color="#ffffff" aria-hidden="true" />
-              <div className="pres-tech-name">Groq API</div>
+              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Groq API</div>
             </div>
-            <div className="pres-tech-card">
+            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
               <Database weight="regular" className="pres-tech-icon" color="#f58220" aria-hidden="true" />
-              <div className="pres-tech-name">ChromaDB</div>
+              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>ChromaDB</div>
             </div>
-            <div className="pres-tech-card">
+            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
               <Fire weight="regular" className="pres-tech-icon" color="#ffca28" aria-hidden="true" />
-              <div className="pres-tech-name">Firebase Auth</div>
+              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Firebase Auth</div>
             </div>
           </div>
         </ScrollSection>
