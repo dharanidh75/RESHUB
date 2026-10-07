@@ -1,5 +1,5 @@
 import chromadb
-from chromadb.utils import embedding_functions
+
 import os
 from dotenv import load_dotenv
 

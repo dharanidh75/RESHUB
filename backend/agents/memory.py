@@ -8,7 +8,7 @@ scheduled distillation, and hybrid (BM25 + Semantic) retrieval.
 
 import os
 import json
-import numpy as np
+
 from dotenv import load_dotenv
 from rank_bm25 import BM25Okapi
 import chromadb

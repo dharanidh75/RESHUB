@@ -8,7 +8,7 @@ import json
 import os
 import uuid
 from functools import lru_cache
-from typing import Annotated, Any, Literal, Optional
+from typing import Optional
 from typing_extensions import TypedDict
 from dotenv import load_dotenv
 from duckduckgo_search import DDGS

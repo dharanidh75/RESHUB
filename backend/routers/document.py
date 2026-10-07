@@ -31,7 +31,7 @@ def _build_summary_text(folder: Folder, notes: list, rag_summary: str) -> str:
 
 def _make_docx(folder: Folder, notes: list, rag_summary: str) -> io.BytesIO:
     from docx import Document
-    from docx.shared import Pt, RGBColor
+    from docx.shared import RGBColor
     from docx.enum.text import WD_ALIGN_PARAGRAPH
 
     doc = Document()
