@@ -29,7 +29,7 @@ def note_dict(n: Note):
 
 
 def get_folder_or_404(folder_id: int, user: User, db: Session) -> Folder:
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id).first()
+    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
     if not folder:
         raise HTTPException(status_code=404, detail="Folder not found")
     return folder
@@ -38,7 +38,7 @@ def get_folder_or_404(folder_id: int, user: User, db: Session) -> Folder:
 @router.get("/")
 def list_notes(folder_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     get_folder_or_404(folder_id, user, db)
-    notes = db.query(Note).filter(Note.folder_id == folder_id).order_by(Note.updated_at.desc()).all()
+    notes = db.query(Note).filter(Note.folder_id == folder_id, Note.deleted_at.is_(None)).order_by(Note.updated_at.desc()).all()
     return [note_dict(n) for n in notes]
 
 
@@ -55,7 +55,7 @@ def create_note(folder_id: int, body: NoteCreate, db: Session = Depends(get_db),
 @router.get("/{note_id}")
 def get_note(folder_id: int, note_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     get_folder_or_404(folder_id, user, db)
-    note = db.query(Note).filter(Note.id == note_id, Note.folder_id == folder_id).first()
+    note = db.query(Note).filter(Note.id == note_id, Note.folder_id == folder_id, Note.deleted_at.is_(None)).first()
     if not note:
         raise HTTPException(status_code=404, detail="Note not found")
     return note_dict(note)
@@ -64,7 +64,7 @@ def get_note(folder_id: int, note_id: int, db: Session = Depends(get_db), user: 
 @router.put("/{note_id}")
 def update_note(folder_id: int, note_id: int, body: NoteUpdate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     get_folder_or_404(folder_id, user, db)
-    note = db.query(Note).filter(Note.id == note_id, Note.folder_id == folder_id).first()
+    note = db.query(Note).filter(Note.id == note_id, Note.folder_id == folder_id, Note.deleted_at.is_(None)).first()
     if not note:
         raise HTTPException(status_code=404, detail="Note not found")
     if body.title is not None:
@@ -78,9 +78,22 @@ def update_note(folder_id: int, note_id: int, body: NoteUpdate, db: Session = De
 @router.delete("/{note_id}")
 def delete_note(folder_id: int, note_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     get_folder_or_404(folder_id, user, db)
-    note = db.query(Note).filter(Note.id == note_id, Note.folder_id == folder_id).first()
+    note = db.query(Note).filter(Note.id == note_id, Note.folder_id == folder_id, Note.deleted_at.is_(None)).first()
     if not note:
         raise HTTPException(status_code=404, detail="Note not found")
-    db.delete(note)
+    from database import AuditLog
+    from datetime import datetime
+
+    audit = AuditLog(
+        user_id=user.id,
+        folder_id=folder_id,
+        action="delete",
+        target_type="note",
+        target_id=note.id,
+        payload_snapshot={"title": note.title}
+    )
+    db.add(audit)
+    
+    note.deleted_at = datetime.utcnow()
     db.commit()
     return {"message": "Note deleted"}

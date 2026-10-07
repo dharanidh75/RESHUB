@@ -31,7 +31,7 @@ def task_dict(t: Task):
 
 
 def get_folder_or_404(folder_id: int, user: User, db: Session) -> Folder:
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id).first()
+    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
     if not folder:
         raise HTTPException(status_code=404, detail="Folder not found")
     return folder
@@ -40,7 +40,7 @@ def get_folder_or_404(folder_id: int, user: User, db: Session) -> Folder:
 @router.get("/")
 def list_tasks(folder_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     get_folder_or_404(folder_id, user, db)
-    tasks = db.query(Task).filter(Task.folder_id == folder_id).order_by(Task.created_at).all()
+    tasks = db.query(Task).filter(Task.folder_id == folder_id, Task.deleted_at.is_(None)).order_by(Task.created_at).all()
     return [task_dict(t) for t in tasks]
 
 
@@ -57,7 +57,7 @@ def create_task(folder_id: int, body: TaskCreate, db: Session = Depends(get_db),
 @router.put("/{task_id}")
 def update_task(folder_id: int, task_id: int, body: TaskUpdate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     get_folder_or_404(folder_id, user, db)
-    task = db.query(Task).filter(Task.id == task_id, Task.folder_id == folder_id).first()
+    task = db.query(Task).filter(Task.id == task_id, Task.folder_id == folder_id, Task.deleted_at.is_(None)).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     if body.text is not None:
@@ -73,9 +73,21 @@ def update_task(folder_id: int, task_id: int, body: TaskUpdate, db: Session = De
 @router.delete("/{task_id}")
 def delete_task(folder_id: int, task_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     get_folder_or_404(folder_id, user, db)
-    task = db.query(Task).filter(Task.id == task_id, Task.folder_id == folder_id).first()
+    task = db.query(Task).filter(Task.id == task_id, Task.folder_id == folder_id, Task.deleted_at.is_(None)).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    db.delete(task)
+    from database import AuditLog
+
+    audit = AuditLog(
+        user_id=user.id,
+        folder_id=folder_id,
+        action="delete",
+        target_type="task",
+        target_id=task.id,
+        payload_snapshot={"text": task.text, "completed": task.completed}
+    )
+    db.add(audit)
+    
+    task.deleted_at = datetime.utcnow()
     db.commit()
     return {"message": "Task deleted"}

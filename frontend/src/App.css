@@ -11,7 +11,7 @@
 }
 
 .title {
-  color: #fff;
+  color: #000;
   font-family: Arial, Helvetica, sans-serif;
   font-size: 30px;
   cursor: pointer;
@@ -48,9 +48,17 @@
 
 /* ── Home layout ──────────────────────────────────────────────────────────── */
 @keyframes gradient-bg {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+  0% {
+    background-position: 0% 50%;
+  }
+
+  50% {
+    background-position: 100% 50%;
+  }
+
+  100% {
+    background-position: 0% 50%;
+  }
 }
 
 .app {
@@ -80,8 +88,13 @@
 }
 
 @keyframes gridPan {
-  0% { background-position: 0px 0px; }
-  100% { background-position: -480px 480px; }
+  0% {
+    background-position: 0px 0px;
+  }
+
+  100% {
+    background-position: -480px 480px;
+  }
 }
 
 .nav {
@@ -127,7 +140,7 @@
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 12px 32px rgba(0,0,0,0.05);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.05);
   position: relative;
   border-radius: 16px;
   display: flex;
@@ -256,6 +269,7 @@ input {
 
 /* was: position:absolute — just a heading now */
 .folder_header {
+  color: #1a2e35;
   font-size: 30px;
   font-weight: bold;
   white-space: nowrap;
@@ -960,23 +974,68 @@ input {
 }
 
 @keyframes lid-slam {
-  0%   { transform: rotate(-38deg) translateY(-6px); }
-  25%  { transform: rotate(12deg)  translateY(3px);  }   /* Deeper overshoot */
-  45%  { transform: rotate(-8deg)  translateY(-2px); }   /* Higher bounce */
-  65%  { transform: rotate(4deg)   translateY(1px);  }
-  80%  { transform: rotate(-2deg)  translateY(-0.5px); }
-  95%  { transform: rotate(0.5deg) translateY(0);    }
-  100% { transform: rotate(0deg)   translateY(0);    }
+  0% {
+    transform: rotate(-38deg) translateY(-6px);
+  }
+
+  25% {
+    transform: rotate(12deg) translateY(3px);
+  }
+
+  /* Deeper overshoot */
+  45% {
+    transform: rotate(-8deg) translateY(-2px);
+  }
+
+  /* Higher bounce */
+  65% {
+    transform: rotate(4deg) translateY(1px);
+  }
+
+  80% {
+    transform: rotate(-2deg) translateY(-0.5px);
+  }
+
+  95% {
+    transform: rotate(0.5deg) translateY(0);
+  }
+
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
 }
 
 @keyframes body-impact {
-  0%   { transform: scaleX(1)    scaleY(1);    }
-  15%  { transform: scaleX(1.18) scaleY(0.82); }   /* Harder squash */
-  35%  { transform: scaleX(0.9)  scaleY(1.1);  }   /* Harder stretch */
-  55%  { transform: scaleX(1.08) scaleY(0.92); }   /* Rebound squash */
-  75%  { transform: scaleX(0.96) scaleY(1.04); }
-  90%  { transform: scaleX(1.02) scaleY(0.98); }
-  100% { transform: scaleX(1)    scaleY(1);    }
+  0% {
+    transform: scaleX(1) scaleY(1);
+  }
+
+  15% {
+    transform: scaleX(1.18) scaleY(0.82);
+  }
+
+  /* Harder squash */
+  35% {
+    transform: scaleX(0.9) scaleY(1.1);
+  }
+
+  /* Harder stretch */
+  55% {
+    transform: scaleX(1.08) scaleY(0.92);
+  }
+
+  /* Rebound squash */
+  75% {
+    transform: scaleX(0.96) scaleY(1.04);
+  }
+
+  90% {
+    transform: scaleX(1.02) scaleY(0.98);
+  }
+
+  100% {
+    transform: scaleX(1) scaleY(1);
+  }
 }
 
 /* ── Archive Button Micro-Interaction ───────────────────────────────────── */
@@ -989,10 +1048,31 @@ input {
 }
 
 @keyframes archive-absorb {
-  0%   { transform: scale(1);    box-shadow: 0 0 0 0 rgba(59,138,159,0.6); }
-  20%  { transform: scale(1.15); box-shadow: 0 0 0 12px rgba(59,138,159,0.3); }
-  45%  { transform: scale(0.9);  box-shadow: 0 0 0 6px rgba(59,138,159,0.1); }
-  70%  { transform: scale(1.06); box-shadow: 0 0 0 0 rgba(59,138,159,0); }
-  85%  { transform: scale(0.97); }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(59, 138, 159, 0.6);
+  }
+
+  20% {
+    transform: scale(1.15);
+    box-shadow: 0 0 0 12px rgba(59, 138, 159, 0.3);
+  }
+
+  45% {
+    transform: scale(0.9);
+    box-shadow: 0 0 0 6px rgba(59, 138, 159, 0.1);
+  }
+
+  70% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 0 rgba(59, 138, 159, 0);
+  }
+
+  85% {
+    transform: scale(0.97);
+  }
+
+  100% {
+    transform: scale(1);
+  }
 }

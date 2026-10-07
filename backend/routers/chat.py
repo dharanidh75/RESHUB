@@ -101,7 +101,7 @@ async def folder_chat(
     db:   Session = Depends(get_db),
     user: User    = Depends(get_current_user),
 ):
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id).first()
+    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
     if not folder:
         raise HTTPException(404, "Folder not found")
 

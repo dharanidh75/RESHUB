@@ -77,6 +77,30 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "archive_folder",
+            "description": "Archive an existing project folder by its name.",
+            "parameters": {
+                "type": "object",
+                "properties": {"folder_name": {"type": "string"}},
+                "required": ["folder_name"],
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "delete_folder",
+            "description": "Delete a project folder by its name. This is a destructive action.",
+            "parameters": {
+                "type": "object",
+                "properties": {"folder_name": {"type": "string"}},
+                "required": ["folder_name"],
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "generate_summary",
             "description": "Generate a structured document/PDF summary of the project.",
         }
@@ -111,6 +135,8 @@ TOOLS = [
 TOOL_REQUIRED_ARG: dict[str, str | None] = {
     "create_folder":    "folder_name",
     "navigate_folder":  "folder_name",
+    "archive_folder":   "folder_name",
+    "delete_folder":    "folder_name",
     "create_todo":      "todo_name",
     "delete_todo":      "todo_name",
     "create_note":      "note_title",
@@ -233,6 +259,8 @@ def _pending_question(tool: str, arg: str) -> str:
     MAP = {
         ("create_folder",   "folder_name"): "What should the folder be named?",
         ("navigate_folder", "folder_name"): "Which folder would you like to open?",
+        ("archive_folder",  "folder_name"): "Which folder would you like to archive?",
+        ("delete_folder",   "folder_name"): "Which folder would you like to permanently delete?",
         ("create_todo",     "todo_name"):   "What should the todo item be called?",
         ("delete_todo",     "todo_name"):   "Which todo should be deleted?",
         ("create_note",     "note_title"):  "What should the note title be?",

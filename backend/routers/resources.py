@@ -29,7 +29,7 @@ def resource_dict(r: Resource):
 
 
 def get_folder_or_404(folder_id: int, user: User, db: Session) -> Folder:
-    f = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id).first()
+    f = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
     if not f:
         raise HTTPException(404, "Folder not found")
     return f
@@ -65,7 +65,7 @@ def _unique_filepath(folder_dir: str, filename: str) -> str:
 @router.get("/")
 def list_resources(folder_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     get_folder_or_404(folder_id, user, db)
-    return [resource_dict(r) for r in db.query(Resource).filter(Resource.folder_id == folder_id).all()]
+    return [resource_dict(r) for r in db.query(Resource).filter(Resource.folder_id == folder_id, Resource.deleted_at.is_(None)).all()]
 
 
 @router.post("/", status_code=201)
@@ -110,7 +110,7 @@ async def upload_resource(folder_id: int, background_tasks: BackgroundTasks, fil
             from rag.indexer import index_file
             index_file(fp, f_id, r_id)
             with SessionLocal() as local_db:
-                res = local_db.query(Resource).filter(Resource.id == r_id).first()
+                res = local_db.query(Resource).filter(Resource.id == r_id, Resource.deleted_at.is_(None)).first()
                 if res:
                     res.indexed = True
                     local_db.commit()
@@ -127,7 +127,7 @@ def serve_resource(folder_id: int, resource_id: int,
                    db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Serve resource file for in-browser viewing or download."""
     get_folder_or_404(folder_id, user, db)
-    resource = db.query(Resource).filter(Resource.id == resource_id, Resource.folder_id == folder_id).first()
+    resource = db.query(Resource).filter(Resource.id == resource_id, Resource.folder_id == folder_id, Resource.deleted_at.is_(None)).first()
     if not resource:
         raise HTTPException(404, "Resource not found")
 
@@ -159,7 +159,7 @@ def serve_resource(folder_id: int, resource_id: int,
 def delete_resource(folder_id: int, resource_id: int,
                     db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     get_folder_or_404(folder_id, user, db)
-    resource = db.query(Resource).filter(Resource.id == resource_id, Resource.folder_id == folder_id).first()
+    resource = db.query(Resource).filter(Resource.id == resource_id, Resource.folder_id == folder_id, Resource.deleted_at.is_(None)).first()
     if not resource:
         raise HTTPException(404, "Resource not found")
 
@@ -178,6 +178,19 @@ def delete_resource(folder_id: int, resource_id: int,
     except Exception as e:
         print(f"[ChromaDB delete] {e}")
 
-    db.delete(resource)
+    from database import AuditLog
+    from datetime import datetime
+
+    audit = AuditLog(
+        user_id=user.id,
+        folder_id=folder_id,
+        action="delete",
+        target_type="resource",
+        target_id=resource.id,
+        payload_snapshot={"filename": resource.filename}
+    )
+    db.add(audit)
+    
+    resource.deleted_at = datetime.utcnow()
     db.commit()
     return {"message": "Resource deleted"}

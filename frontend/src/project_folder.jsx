@@ -9,15 +9,24 @@ import "./project_folder.css";
 import "./loading.css";
 
 /* ── Toast ────────────────────────────────────────────────────────────────── */
-function Toast({ message, type = "success", onDone }) {
-  useEffect(() => { const t = setTimeout(onDone, 2600); return () => clearTimeout(t); }, [onDone]);
-  return <div className={`toast${type === "error" ? " error" : ""}`}>{message}</div>;
+function Toast({ message, type = "success", onDone, onUndo }) {
+  useEffect(() => { const t = setTimeout(onDone, onUndo ? 6000 : 2600); return () => clearTimeout(t); }, [onDone, onUndo]);
+  return (
+    <div className={`toast${type === "error" ? " error" : ""}`}>
+      <span>{message}</span>
+      {onUndo && (
+        <button className="toast-undo-btn" onClick={(e) => { e.stopPropagation(); onUndo(); onDone(); }}>
+          Undo
+        </button>
+      )}
+    </div>
+  );
 }
 
 function useToast() {
   const [toast, setToast] = useState(null);
-  const show = useCallback((m, t = "success") => setToast({ message: m, type: t, key: Date.now() }), []);
-  const el = toast ? <Toast key={toast.key} message={toast.message} type={toast.type} onDone={() => setToast(null)} /> : null;
+  const show = useCallback((m, t = "success", onUndo = null) => setToast({ message: m, type: t, key: Date.now(), onUndo }), []);
+  const el = toast ? <Toast key={toast.key} message={toast.message} type={toast.type} onDone={() => setToast(null)} onUndo={toast.onUndo} /> : null;
   return [el, show];
 }
 
@@ -69,50 +78,50 @@ function ProjectFolder() {
   const { folderId } = useParams();
   const navigate = useNavigate();
 
-  const [folder, setFolder]         = useState(null);
+  const [folder, setFolder] = useState(null);
   const [allFolders, setAllFolders] = useState([]);
-  const [activeTab, setActiveTab]   = useState("resources");
-  const [toastEl, showToast]        = useToast();
-  const [profile, setProfile]       = useState(null);
-  
+  const [activeTab, setActiveTab] = useState("resources");
+  const [toastEl, showToast] = useToast();
+  const [profile, setProfile] = useState(null);
+
   const [loadingStatus, setLoadingStatus] = useState("");
 
   const [loadingResources, setLoadingResources] = useState(true);
-  const [loadingNotes, setLoadingNotes]         = useState(true);
-  const [loadingTasks, setLoadingTasks]         = useState(true);
+  const [loadingNotes, setLoadingNotes] = useState(true);
+  const [loadingTasks, setLoadingTasks] = useState(true);
 
   // Resources
-  const [resources, setResources]     = useState([]);
-  const [uploading, setUploading]     = useState(false);
+  const [resources, setResources] = useState([]);
+  const [uploading, setUploading] = useState(false);
   const [deletingRes, setDeletingRes] = useState(null);
-  const [loadingRes, setLoadingRes]   = useState(null); // resource id currently loading
+  const [loadingRes, setLoadingRes] = useState(null); // resource id currently loading
   const [generatingDoc, setGeneratingDoc] = useState(false);
-  const fileInputRef  = useRef();
-  const chatFileRef   = useRef();
-  const textareaRef   = useRef(null);
+  const fileInputRef = useRef();
+  const chatFileRef = useRef();
+  const textareaRef = useRef(null);
 
   // Notes
-  const [notes, setNotes]               = useState([]);
-  const [activeNote, setActiveNote]     = useState(null);
-  const [noteTitle, setNoteTitle]       = useState("");
-  const [noteContent, setNoteContent]   = useState("");
-  const [savingNote, setSavingNote]     = useState(false);
+  const [notes, setNotes] = useState([]);
+  const [activeNote, setActiveNote] = useState(null);
+  const [noteTitle, setNoteTitle] = useState("");
+  const [noteContent, setNoteContent] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
   const [creatingNote, setCreatingNote] = useState(false);
 
   // Tasks
-  const [tasks, setTasks]                   = useState([]);
-  const [taskInput, setTaskInput]           = useState("");
-  const [addingTask, setAddingTask]         = useState(false);
-  const [showTaskModal, setShowTaskModal]   = useState(false);
-  const [togglingTask, setTogglingTask]     = useState(null);
-  const [deletingTask, setDeletingTask]     = useState(null);
+  const [tasks, setTasks] = useState([]);
+  const [taskInput, setTaskInput] = useState("");
+  const [addingTask, setAddingTask] = useState(false);
+  const [showTaskModal, setShowTaskModal] = useState(false);
+  const [togglingTask, setTogglingTask] = useState(null);
+  const [deletingTask, setDeletingTask] = useState(null);
 
   // Chat
-  const [messages, setMessages]       = useState([{ role: "bot", text: "👋 Hello! Ask me to summarize this project, generate a document, add tasks, or ask anything about your resources." }]);
-  const [query, setQuery]             = useState("");
+  const [messages, setMessages] = useState([{ role: "bot", text: "👋 Hello! Ask me to summarize this project, generate a document, add tasks, or ask anything about your resources." }]);
+  const [query, setQuery] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
-  const [sessionId, setSessionId]     = useState(uuidv4());
-  
+  const [sessionId, setSessionId] = useState(uuidv4());
+
   // Summary Dropdown State
   const [showSummaryDropdown, setShowSummaryDropdown] = useState(false);
   const dropdownRef = useRef(null);
@@ -128,7 +137,7 @@ function ProjectFolder() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [dropdownRef]);
   const [showHistory, setShowHistory] = useState(false);
-  const [sessions, setSessions]       = useState([]);
+  const [sessions, setSessions] = useState([]);
   const [deletingSession, setDeletingSession] = useState(null);
   const chatEndRef = useRef();
 
@@ -143,10 +152,10 @@ function ProjectFolder() {
     api.getResources(folderId).then(setResources).catch(console.error).finally(() => setLoadingResources(false));
     api.getNotes(folderId).then(setNotes).catch(console.error).finally(() => setLoadingNotes(false));
     api.getTasks(folderId).then(setTasks).catch(console.error).finally(() => setLoadingTasks(false));
-    api.getProfile().then(setProfile).catch(() => {});
+    api.getProfile().then(setProfile).catch(() => { });
 
     // Pre-fetch history for instant sidebar
-    api.getFolderHistory(folderId).then(setSessions).catch(() => {});
+    api.getFolderHistory(folderId).then(setSessions).catch(() => { });
   }, [folderId]);
 
   // Poll for resource indexing status
@@ -180,7 +189,7 @@ function ProjectFolder() {
     setSessionId(uuidv4());
     setMessages([{ role: "bot", text: "👋 New conversation! How can I help with this project?" }]);
     // Refresh history so the old convo appears
-    api.getFolderHistory(folderId).then(setSessions).catch(() => {});
+    api.getFolderHistory(folderId).then(setSessions).catch(() => { });
   };
 
   const loadSession = (s) => {
@@ -192,7 +201,7 @@ function ProjectFolder() {
   const deleteSession = async (e, sid) => {
     e.stopPropagation();
     setDeletingSession(sid);
-    await api.deleteFolderSession(folderId, sid).catch(() => {});
+    await api.deleteFolderSession(folderId, sid).catch(() => { });
     setSessions((p) => p.filter((s) => s.session_id !== sid));
     setDeletingSession(null);
   };
@@ -218,8 +227,8 @@ function ProjectFolder() {
   // Fetch resource with auth and return a blob URL
   const fetchResourceBlob = async (resource) => {
     const token = localStorage.getItem("reshub_token");
-    const url   = api.getResourceUrl(folderId, resource.id);
-    const res   = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    const url = api.getResourceUrl(folderId, resource.id);
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) throw new Error("Failed to load file");
     return await res.blob();
   };
@@ -229,7 +238,7 @@ function ProjectFolder() {
     const ext = resource.filename.split(".").pop()?.toLowerCase();
     setLoadingRes(resource.id);
     try {
-      const blob   = await fetchResourceBlob(resource);
+      const blob = await fetchResourceBlob(resource);
       const objUrl = URL.createObjectURL(blob);
       if (ext === "pdf") {
         window.open(objUrl, "_blank");
@@ -252,9 +261,9 @@ function ProjectFolder() {
     e.stopPropagation();
     setLoadingRes(resource.id);
     try {
-      const blob   = await fetchResourceBlob(resource);
+      const blob = await fetchResourceBlob(resource);
       const objUrl = URL.createObjectURL(blob);
-      const a      = document.createElement("a");
+      const a = document.createElement("a");
       a.href = objUrl; a.download = resource.filename; a.click();
       setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
       showToast("📥 Downloaded!");
@@ -271,7 +280,14 @@ function ProjectFolder() {
     try {
       await api.deleteResource(folderId, id);
       setResources((p) => p.filter((r) => r.id !== id));
-      showToast("🗑️ Deleted");
+      showToast("🗑️ Deleted", "success", async () => {
+        try {
+          await api.undoLastAction();
+          api.getResources(folderId).then(setResources).catch(console.error);
+        } catch(err) {
+          showToast(err.message, "error");
+        }
+      });
     } catch (err) {
       showToast(err.message, "error");
     } finally {
@@ -284,9 +300,9 @@ function ProjectFolder() {
     setShowSummaryDropdown(false);
     setGeneratingDoc(fmt);
     try {
-      const blob   = await api.downloadDocument(folderId, fmt);
+      const blob = await api.downloadDocument(folderId, fmt);
       const objUrl = URL.createObjectURL(blob);
-      const a      = document.createElement("a");
+      const a = document.createElement("a");
       a.href = objUrl; a.download = `${folder?.name || "document"}.${fmt}`; a.click();
       setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
       showToast(`✅ ${fmt.toUpperCase()} downloaded!`);
@@ -333,6 +349,14 @@ function ProjectFolder() {
     if (activeNote?.id === noteId) {
       setActiveNote(null); setNoteTitle(""); setNoteContent("");
     }
+    showToast("🗑️ Note deleted", "success", async () => {
+      try {
+        await api.undoLastAction();
+        api.getNotes(folderId).then(setNotes).catch(console.error);
+      } catch(err) {
+        showToast(err.message, "error");
+      }
+    });
   };
 
   /* ── Task handlers ──────────────────────────────────────────────────────── */
@@ -368,6 +392,14 @@ function ProjectFolder() {
     try {
       await api.deleteTask(folderId, id);
       setTasks((p) => p.filter((t) => t.id !== id));
+      showToast("🗑️ Task deleted", "success", async () => {
+        try {
+          await api.undoLastAction();
+          api.getTasks(folderId).then(setTasks).catch(console.error);
+        } catch(err) {
+          showToast(err.message, "error");
+        }
+      });
     } catch (err) {
       showToast(err.message, "error");
     } finally {
@@ -476,7 +508,7 @@ function ProjectFolder() {
           }
           if (res.intent === "task_agent") api.getTasks(folderId).then(setTasks).catch(console.error);
           if (res.intent === "notes_agent") api.getNotes(folderId).then(setNotes).catch(console.error);
-          
+
           // Refetch history to update the sidebar with the new session_title
           api.getFolderHistory(folderId).then(setSessions).catch(console.error);
         },
@@ -497,21 +529,21 @@ function ProjectFolder() {
 
       {/* ── NAV ─────────────────────────────────────────────────────────── */}
       <div className="nav">
-        <motion.img 
-          src="/favicon.png" 
-          alt="ResHub logo" 
+        <motion.img
+          src="/favicon.png"
+          alt="ResHub logo"
           className="floating-logo"
-          style={{height: "50px", width: "50px"}}
+          style={{ height: "50px", width: "50px" }}
         />
         <Link to="/" className="link"><h1 className="title">ResHub</h1></Link>
         {folder && <span className="folder-breadcrumb">/ {folder.name}</span>}
         <Link to="/profile" style={{ marginLeft: "auto", textDecoration: "none" }}>
           {profile ? (
             profile.profile_pic_url ? (
-              <img 
-                src={api.getProfilePicUrl(profile.id)} 
-                alt="Profile" 
-                className="nav-profile-avatar" 
+              <img
+                src={api.getProfilePicUrl(profile.id)}
+                alt="Profile"
+                className="nav-profile-avatar"
               />
             ) : (
               <div className="nav-profile-avatar-fallback">
@@ -557,118 +589,118 @@ function ProjectFolder() {
                 exit={{ opacity: 0, y: -15 }}
                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
               >
-              <div className="section-header">
-                <h2>📁 Resources</h2>
-                <div className="resource-header-actions" style={{ display: 'flex', gap: '10px' }}>
-                  <div className="summary-dropdown-container" ref={dropdownRef}>
-                    <button
-                      className="modern-pill-btn summary-btn circular"
-                      onClick={() => setShowSummaryDropdown(!showSummaryDropdown)}
-                      disabled={!!generatingDoc}
-                      title="Generate Project Summary"
-                    >
-                      {generatingDoc ? <span className="btn-spinner" /> : (
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-                          <path d="M5 3v4"/><path d="M7 5H3"/>
-                        </svg>
-                      )}
-                    </button>
-                    <AnimatePresence>
-                      {showSummaryDropdown && (
-                        <motion.div
-                          className="summary-dropdown-menu"
-                          initial={{ opacity: 0, scale: 0.8, rotate: -15, transformOrigin: 'top right' }}
-                          animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                          exit={{ opacity: 0, scale: 0.8, rotate: 15 }}
-                          transition={{ type: "spring", stiffness: 300, damping: 20 }}
-                        >
-                          <button onClick={() => handleGenerateDoc("docx")}>📝 DOCX</button>
-                          <button onClick={() => handleGenerateDoc("pdf")}>📄 PDF</button>
-                          <button onClick={() => handleGenerateDoc("ppt")}>📊 PPT</button>
-                          <button onClick={() => handleGenerateDoc("spreadsheet")}>📈 Spreadsheet</button>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                  <button
-                    className="modern-pill-btn upload"
-                    onClick={() => fileInputRef.current.click()}
-                    disabled={uploading}
-                  >
-                    {uploading ? <><span className="btn-spinner" />...</> : "☁️ Upload"}
-                  </button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    style={{ display: "none" }}
-                    accept=".pdf,.txt,.docx,.md,.csv"
-                    onChange={handleUpload}
-                  />
-                </div>
-              </div>
-              {uploading && (
-                <div className="upload-progress-wrap">
-                  <div className="upload-progress-bar" />
-                </div>
-              )}
-              <div className="file-manager-grid">
-                {loadingResources ? (
-                  <SkeletonRows count={3} />
-                ) : resources.length === 0 ? (
-                  <p className="empty-msg">No files uploaded yet. Upload PDF, DOCX, TXT, MD, or CSV files.</p>
-                ) : (
-                  <AnimatePresence>
-                  {resources.map((r, i) => (
-                    <motion.div
-                      key={r.id}
-                      className={`file-card${deletingRes === r.id ? " deleting" : ""}${loadingRes === r.id ? " loading" : ""}`}
-                      style={{ background: fileBg(r.filename), animationDelay: `${i * 0.1}s` }}
-                      onClick={() => loadingRes === r.id ? null : handleViewResource(r)}
-                      title={`Click to open ${r.filename}`}
-                      whileHover={{ scale: 1.02 }}
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.8 }}
-                      transition={{ duration: 0.2 }}
-                    >
-                    {loadingRes === r.id && (
-                      <div className="file-card-loading-overlay">
-                        <span className="btn-spinner btn-spinner--dark" style={{ width: 22, height: 22 }} />
-                      </div>
-                    )}
-                    <div className="file-card-icon">{fileIcon(r.filename)}</div>
-                    <div className="file-card-info">
-                      <span className="file-card-name">{r.filename}</span>
-                      <span className={`resource-badge ${r.indexed ? "indexed" : "pending"}`}>
-                        {r.indexed ? "✓ Indexed" : "Indexing..."}
-                      </span>
-                    </div>
-                    <div className="file-card-actions">
+                <div className="section-header">
+                  <h2 className="tab_header">📁 Resources</h2>
+                  <div className="resource-header-actions" style={{ display: 'flex', gap: '10px' }}>
+                    <div className="summary-dropdown-container" ref={dropdownRef}>
                       <button
-                        className="file-card-action-btn download"
-                        onClick={(e) => handleDownloadResource(e, r)}
-                        disabled={loadingRes === r.id}
-                        title="Download"
-                      >{loadingRes === r.id ? <span className="btn-spinner btn-spinner--dark" style={{ width: 10, height: 10 }} /> : "⬇"}</button>
-                      <button
-                        className="file-card-action-btn delete"
-                        onClick={(e) => { e.stopPropagation(); handleDeleteResource(r.id); }}
-                        disabled={deletingRes === r.id || loadingRes === r.id}
-                        title="Delete"
+                        className="modern-pill-btn summary-btn circular"
+                        onClick={() => setShowSummaryDropdown(!showSummaryDropdown)}
+                        disabled={!!generatingDoc}
+                        title="Generate Project Summary"
                       >
-                        {deletingRes === r.id
-                          ? <span className="btn-spinner btn-spinner--dark" style={{ width: 10, height: 10 }} />
-                          : "✕"}
+                        {generatingDoc ? <span className="btn-spinner" /> : (
+                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+                            <path d="M5 3v4" /><path d="M7 5H3" />
+                          </svg>
+                        )}
                       </button>
+                      <AnimatePresence>
+                        {showSummaryDropdown && (
+                          <motion.div
+                            className="summary-dropdown-menu"
+                            initial={{ opacity: 0, scale: 0.8, rotate: -15, transformOrigin: 'top right' }}
+                            animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                            exit={{ opacity: 0, scale: 0.8, rotate: 15 }}
+                            transition={{ type: "spring", stiffness: 300, damping: 20 }}
+                          >
+                            <button onClick={() => handleGenerateDoc("docx")}>📝 DOCX</button>
+                            <button onClick={() => handleGenerateDoc("pdf")}>📄 PDF</button>
+                            <button onClick={() => handleGenerateDoc("ppt")}>📊 PPT</button>
+                            <button onClick={() => handleGenerateDoc("spreadsheet")}>📈 Spreadsheet</button>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </div>
-                  </motion.div>
-                ))}
-                </AnimatePresence>
+                    <button
+                      className="modern-pill-btn upload"
+                      onClick={() => fileInputRef.current.click()}
+                      disabled={uploading}
+                    >
+                      {uploading ? <><span className="btn-spinner" />...</> : "☁️ Upload"}
+                    </button>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      style={{ display: "none" }}
+                      accept=".pdf,.txt,.docx,.md,.csv"
+                      onChange={handleUpload}
+                    />
+                  </div>
+                </div>
+                {uploading && (
+                  <div className="upload-progress-wrap">
+                    <div className="upload-progress-bar" />
+                  </div>
                 )}
-              </div>
-            </motion.div>
-          )}
+                <div className="file-manager-grid">
+                  {loadingResources ? (
+                    <SkeletonRows count={3} />
+                  ) : resources.length === 0 ? (
+                    <p className="empty-msg">No files uploaded yet. Upload PDF, DOCX, TXT, MD, or CSV files.</p>
+                  ) : (
+                    <AnimatePresence>
+                      {resources.map((r, i) => (
+                        <motion.div
+                          key={r.id}
+                          className={`file-card${deletingRes === r.id ? " deleting" : ""}${loadingRes === r.id ? " loading" : ""}`}
+                          style={{ background: fileBg(r.filename), animationDelay: `${i * 0.1}s` }}
+                          onClick={() => loadingRes === r.id ? null : handleViewResource(r)}
+                          title={`Click to open ${r.filename}`}
+                          whileHover={{ scale: 1.02 }}
+                          initial={{ opacity: 0, y: 20 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, scale: 0.8 }}
+                          transition={{ duration: 0.2 }}
+                        >
+                          {loadingRes === r.id && (
+                            <div className="file-card-loading-overlay">
+                              <span className="btn-spinner btn-spinner--dark" style={{ width: 22, height: 22 }} />
+                            </div>
+                          )}
+                          <div className="file-card-icon">{fileIcon(r.filename)}</div>
+                          <div className="file-card-info">
+                            <span className="file-card-name">{r.filename}</span>
+                            <span className={`resource-badge ${r.indexed ? "indexed" : "pending"}`}>
+                              {r.indexed ? "✓ Indexed" : "Indexing..."}
+                            </span>
+                          </div>
+                          <div className="file-card-actions">
+                            <button
+                              className="file-card-action-btn download"
+                              onClick={(e) => handleDownloadResource(e, r)}
+                              disabled={loadingRes === r.id}
+                              title="Download"
+                            >{loadingRes === r.id ? <span className="btn-spinner btn-spinner--dark" style={{ width: 10, height: 10 }} /> : "⬇"}</button>
+                            <button
+                              className="file-card-action-btn delete"
+                              onClick={(e) => { e.stopPropagation(); handleDeleteResource(r.id); }}
+                              disabled={deletingRes === r.id || loadingRes === r.id}
+                              title="Delete"
+                            >
+                              {deletingRes === r.id
+                                ? <span className="btn-spinner btn-spinner--dark" style={{ width: 10, height: 10 }} />
+                                : "✕"}
+                            </button>
+                          </div>
+                        </motion.div>
+                      ))}
+                    </AnimatePresence>
+                  )}
+                </div>
+              </motion.div>
+            )}
 
             {/* ── Notes ─────────────────────────────────────────────────────── */}
             {activeTab === "notes" && (
@@ -680,71 +712,71 @@ function ProjectFolder() {
                 exit={{ opacity: 0, y: -15 }}
                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
               >
-              <div className="notes-sidebar">
-                <div className="section-header">
-                  <h2>📌 Notes</h2>
-                  <button className="add_button" onClick={handleNewNote} disabled={creatingNote}>
-                    {creatingNote
-                      ? <span className="btn-spinner" style={{ width: 12, height: 12 }} />
-                      : "+"}
-                  </button>
+                <div className="notes-sidebar">
+                  <div className="section-header">
+                    <h2 className="tab_header">📌 Notes</h2>
+                    <button className="add_button" onClick={handleNewNote} disabled={creatingNote}>
+                      {creatingNote
+                        ? <span className="btn-spinner" style={{ width: 12, height: 12 }} />
+                        : "+"}
+                    </button>
+                  </div>
+                  <div className="notes-list">
+                    {loadingNotes ? (
+                      <SkeletonRows count={4} />
+                    ) : notes.length === 0 ? (
+                      <p className="empty-msg">No notes yet.</p>
+                    ) : (
+                      <AnimatePresence>
+                        {notes.map((n, i) => (
+                          <motion.div
+                            key={n.id}
+                            className={`note-item ${activeNote?.id === n.id ? "active" : ""}`}
+                            style={{ animationDelay: `${i * 0.1}s` }}
+                            onClick={() => { setActiveNote(n); setNoteTitle(n.title); setNoteContent(n.content || ""); }}
+                            whileHover={{ scale: 1.02, x: 5 }}
+                            initial={{ opacity: 0, x: -20 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: -20 }}
+                          >
+                            <span className="note-item-title">📝 {n.title || "Untitled"}</span>
+                            <button
+                              className="resource-delete-btn"
+                              onClick={(e) => { e.stopPropagation(); handleDeleteNote(n.id); }}
+                            >✕</button>
+                          </motion.div>
+                        ))}
+                      </AnimatePresence>
+                    )}
+                  </div>
                 </div>
-                <div className="notes-list">
-                  {loadingNotes ? (
-                    <SkeletonRows count={4} />
-                  ) : notes.length === 0 ? (
-                    <p className="empty-msg">No notes yet.</p>
+                <div className="note-editor">
+                  {activeNote ? (
+                    <>
+                      <input
+                        className="note-title-input"
+                        value={noteTitle}
+                        onChange={(e) => setNoteTitle(e.target.value)}
+                        placeholder="Note title..."
+                      />
+                      <textarea
+                        className="note-content-input"
+                        value={noteContent}
+                        onChange={(e) => setNoteContent(e.target.value)}
+                        placeholder="Start writing..."
+                      />
+                      <button className="modern-pill-btn upload" onClick={handleSaveNote} disabled={savingNote}>
+                        {savingNote ? <><span className="btn-spinner" />Saving...</> : "💾 Save Note"}
+                      </button>
+                    </>
                   ) : (
-                    <AnimatePresence>
-                    {notes.map((n, i) => (
-                      <motion.div
-                        key={n.id}
-                        className={`note-item ${activeNote?.id === n.id ? "active" : ""}`}
-                        style={{ animationDelay: `${i * 0.1}s` }}
-                        onClick={() => { setActiveNote(n); setNoteTitle(n.title); setNoteContent(n.content || ""); }}
-                        whileHover={{ scale: 1.02, x: 5 }}
-                        initial={{ opacity: 0, x: -20 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: -20 }}
-                      >
-                      <span className="note-item-title">📝 {n.title || "Untitled"}</span>
-                      <button
-                        className="resource-delete-btn"
-                        onClick={(e) => { e.stopPropagation(); handleDeleteNote(n.id); }}
-                      >✕</button>
-                      </motion.div>
-                    ))}
-                    </AnimatePresence>
+                    <div className="note-placeholder">
+                      <p>Select a note or create a new one</p>
+                    </div>
                   )}
                 </div>
-              </div>
-              <div className="note-editor">
-                {activeNote ? (
-                  <>
-                    <input
-                      className="note-title-input"
-                      value={noteTitle}
-                      onChange={(e) => setNoteTitle(e.target.value)}
-                      placeholder="Note title..."
-                    />
-                    <textarea
-                      className="note-content-input"
-                      value={noteContent}
-                      onChange={(e) => setNoteContent(e.target.value)}
-                      placeholder="Start writing..."
-                    />
-                    <button className="modern-pill-btn upload" onClick={handleSaveNote} disabled={savingNote}>
-                      {savingNote ? <><span className="btn-spinner" />Saving...</> : "💾 Save Note"}
-                    </button>
-                  </>
-                ) : (
-                  <div className="note-placeholder">
-                    <p>Select a note or create a new one</p>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          )}
+              </motion.div>
+            )}
 
             {/* ── Todo ──────────────────────────────────────────────────────── */}
             {activeTab === "todo" && (
@@ -756,59 +788,59 @@ function ProjectFolder() {
                 exit={{ opacity: 0, y: -15 }}
                 transition={{ type: "spring", stiffness: 300, damping: 25 }}
               >
-              <div className="add_task">
-                <h2>📋 To Do List</h2>
-                <button className="add_button" onClick={() => setShowTaskModal(true)}>+</button>
-              </div>
-              <ul className="todo-list">
-                {loadingTasks ? (
-                  <SkeletonRows count={3} />
-                ) : tasks.length === 0 ? (
-                  <li className="empty-msg">No tasks yet.</li>
-                ) : (
-                  <AnimatePresence>
-                  {tasks.map((task, i) => (
-                    <motion.li
-                      key={task.id}
-                      className={`task-item ${togglingTask === task.id ? " toggling" : ""}`}
-                      style={{ animationDelay: `${i * 0.1}s` }}
-                      whileHover={{ scale: 1.01, backgroundColor: "#f9f9f9" }}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, height: 0, overflow: "hidden" }}
-                    >
-                    <input
-                      type="checkbox"
-                      checked={task.completed}
-                      disabled={togglingTask === task.id}
-                      onChange={() => toggleTask(task)}
-                    />
-                    <span
-                      className="task-md"
-                      style={{
-                        textDecoration: task.completed ? "line-through" : "none",
-                        flex: 1,
-                        opacity: task.completed ? 0.5 : 1,
-                      }}
-                    >
-                      <ReactMarkdown>{task.text}</ReactMarkdown>
-                    </span>
-                    {task.deadline && (
-                      <span className="task-deadline">📅 {task.deadline.slice(0, 10)}</span>
-                    )}
-                    <button
-                      className="resource-delete-btn"
-                      onClick={() => handleDeleteTask(task.id)}
-                      disabled={deletingTask === task.id}
-                    >
-                      {deletingTask === task.id
-                        ? <span className="btn-spinner btn-spinner--dark" style={{ width: 10, height: 10 }} />
-                        : "✕"}
-                    </button>
-                    </motion.li>
-                  ))}
-                  </AnimatePresence>
-                )}
+                <div className="add_task">
+                  <h2 className="tab_header">📋 To Do List</h2>
+                  <button className="add_button" onClick={() => setShowTaskModal(true)}>+</button>
+                </div>
+                <ul className="todo-list">
+                  {loadingTasks ? (
+                    <SkeletonRows count={3} />
+                  ) : tasks.length === 0 ? (
+                    <li className="empty-msg">No tasks yet.</li>
+                  ) : (
+                    <AnimatePresence>
+                      {tasks.map((task, i) => (
+                        <motion.li
+                          key={task.id}
+                          className={`task-item ${togglingTask === task.id ? " toggling" : ""}`}
+                          style={{ animationDelay: `${i * 0.1}s` }}
+                          whileHover={{ scale: 1.01, backgroundColor: "#f9f9f9" }}
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, height: 0, overflow: "hidden" }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={task.completed}
+                            disabled={togglingTask === task.id}
+                            onChange={() => toggleTask(task)}
+                          />
+                          <span
+                            className="task-md"
+                            style={{
+                              textDecoration: task.completed ? "line-through" : "none",
+                              flex: 1,
+                              opacity: task.completed ? 0.5 : 1,
+                            }}
+                          >
+                            <ReactMarkdown>{task.text}</ReactMarkdown>
+                          </span>
+                          {task.deadline && (
+                            <span className="task-deadline">📅 {task.deadline.slice(0, 10)}</span>
+                          )}
+                          <button
+                            className="resource-delete-btn"
+                            onClick={() => handleDeleteTask(task.id)}
+                            disabled={deletingTask === task.id}
+                          >
+                            {deletingTask === task.id
+                              ? <span className="btn-spinner btn-spinner--dark" style={{ width: 10, height: 10 }} />
+                              : "✕"}
+                          </button>
+                        </motion.li>
+                      ))}
+                    </AnimatePresence>
+                  )}
                 </ul>
               </motion.div>
             )}
@@ -819,8 +851,8 @@ function ProjectFolder() {
         <div className="chatbot">
           <div className="chatbot-topbar">
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <button 
-                className="chatbot-icon-btn" 
+              <button
+                className="chatbot-icon-btn"
                 onClick={toggleHistory}
                 title="Toggle History Sidebar"
                 style={{ fontSize: "20px", marginRight: "5px" }}
@@ -840,7 +872,7 @@ function ProjectFolder() {
             {showHistory && (
               <div className="history-sidebar">
                 <button className="history-new-btn" onClick={newConversation}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
                   New Chat
                 </button>
                 <p className="history-label">Recent</p>
@@ -867,7 +899,7 @@ function ProjectFolder() {
                         >
                           {isDeleting
                             ? <span className="btn-spinner btn-spinner--dark" style={{ width: 12, height: 12 }} />
-                            : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+                            : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /></svg>
                           }
                         </button>
                       </div>
@@ -882,39 +914,39 @@ function ProjectFolder() {
               {/* Messages */}
               <div className="chat-messages">
                 <AnimatePresence>
-                {messages.map((m, i) => (
-                  <motion.div 
-                    key={i} 
-                    className={`chat-bubble ${m.role}`}
-                    initial={{ opacity: 0, scale: 0.8, y: 10, originX: m.role === 'bot' ? 0 : 1 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    transition={{ type: "spring", stiffness: 200, damping: 15 }}
-                  >
-                    <div className="bubble-text">
-                      <ReactMarkdown>{m.text}</ReactMarkdown>
-                    </div>
-                    {m.isDocConfirm && (
-                      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                        <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "pdf")}>📄 PDF</button>
-                        <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "docx")}>📝 DOCX</button>
-                        <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "ppt")}>📊 PPT</button>
-                        <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "spreadsheet")}>📈 Spreadsheet</button>
+                  {messages.map((m, i) => (
+                    <motion.div
+                      key={i}
+                      className={`chat-bubble ${m.role}`}
+                      initial={{ opacity: 0, scale: 0.8, y: 10, originX: m.role === 'bot' ? 0 : 1 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      transition={{ type: "spring", stiffness: 200, damping: 15 }}
+                    >
+                      <div className="bubble-text">
+                        <ReactMarkdown>{m.text}</ReactMarkdown>
                       </div>
-                    )}
-                    {m.showCopy && (
-                      <button
-                        className="copy-to-notes-btn"
-                        onClick={async () => {
-                          try {
-                            const n = await api.createNote(folderId, m.text.slice(0, 60), m.text);
-                            setNotes((p) => [n, ...p]);
-                            showToast("📝 Saved to Notes!");
-                          } catch (err) { showToast(err.message, "error"); }
-                        }}
-                      >📝 Copy to Notes</button>
-                    )}
-                  </motion.div>
-                ))}
+                      {m.isDocConfirm && (
+                        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                          <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "pdf")}>📄 PDF</button>
+                          <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "docx")}>📝 DOCX</button>
+                          <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "ppt")}>📊 PPT</button>
+                          <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "spreadsheet")}>📈 Spreadsheet</button>
+                        </div>
+                      )}
+                      {m.showCopy && (
+                        <button
+                          className="copy-to-notes-btn"
+                          onClick={async () => {
+                            try {
+                              const n = await api.createNote(folderId, m.text.slice(0, 60), m.text);
+                              setNotes((p) => [n, ...p]);
+                              showToast("📝 Saved to Notes!");
+                            } catch (err) { showToast(err.message, "error"); }
+                          }}
+                        >📝 Copy to Notes</button>
+                      )}
+                    </motion.div>
+                  ))}
                 </AnimatePresence>
                 {chatLoading && (
                   <div className="chat-bubble bot">

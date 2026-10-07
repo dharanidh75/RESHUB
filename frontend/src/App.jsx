@@ -12,14 +12,23 @@ import "./App.css";
 import "./loading.css";
 
 /* ── Toast ───────────────────────────────────────────────────────────────── */
-function Toast({ message, type = "success", onDone }) {
-  useEffect(() => { const t = setTimeout(onDone, 2600); return () => clearTimeout(t); }, [onDone]);
-  return <div className={`toast${type === "error" ? " error" : ""}`}>{message}</div>;
+function Toast({ message, type = "success", onDone, onUndo }) {
+  useEffect(() => { const t = setTimeout(onDone, onUndo ? 6000 : 2600); return () => clearTimeout(t); }, [onDone, onUndo]);
+  return (
+    <div className={`toast${type === "error" ? " error" : ""}`}>
+      <span>{message}</span>
+      {onUndo && (
+        <button className="toast-undo-btn" onClick={(e) => { e.stopPropagation(); onUndo(); onDone(); }}>
+          Undo
+        </button>
+      )}
+    </div>
+  );
 }
 function useToast() {
   const [toast, setToast] = useState(null);
-  const show = useCallback((message, type = "success") => setToast({ message, type, key: Date.now() }), []);
-  const el = toast ? <Toast key={toast.key} message={toast.message} type={toast.type} onDone={() => setToast(null)} /> : null;
+  const show = useCallback((message, type = "success", onUndo = null) => setToast({ message, type, key: Date.now(), onUndo }), []);
+  const el = toast ? <Toast key={toast.key} message={toast.message} type={toast.type} onDone={() => setToast(null)} onUndo={toast.onUndo} /> : null;
   return [el, show];
 }
 
@@ -44,12 +53,17 @@ function Modal({ title, onClose, children }) {
 }
 
 /* ── ConfirmModal ─────────────────────────────────────────────────────────── */
-function ConfirmModal({ title, message, confirmLabel = "Delete", onConfirm, onCancel }) {
+function ConfirmModal({ title, message, confirmLabel = "Delete", expectedText, onConfirm, onCancel }) {
+  const [inputText, setInputText] = useState("");
+  
   useEffect(() => {
     const h = (e) => e.key === "Escape" && onCancel();
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [onCancel]);
+
+  const isValid = !expectedText || inputText.trim().toLowerCase() === expectedText.toLowerCase();
+
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div className="confirm-modal-box" onClick={(e) => e.stopPropagation()}>
@@ -63,9 +77,35 @@ function ConfirmModal({ title, message, confirmLabel = "Delete", onConfirm, onCa
         </div>
         <h3 className="confirm-modal-title">{title}</h3>
         <p className="confirm-modal-message">{message}</p>
-        <div className="confirm-modal-actions">
+        
+        {expectedText && (
+          <div style={{ marginTop: "15px", width: "100%", display: "flex", flexDirection: "column", alignItems: "center" }}>
+            <p style={{ fontSize: "0.85rem", color: "#666", marginBottom: "8px" }}>
+              Please type <strong>{expectedText}</strong> to confirm.
+            </p>
+            <input 
+              type="text" 
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder={expectedText}
+              style={{
+                width: "90%", padding: "10px", borderRadius: "6px",
+                border: "1px solid #ddd", fontSize: "1rem", textAlign: "center",
+                outline: "none"
+              }}
+            />
+          </div>
+        )}
+        
+        <div className="confirm-modal-actions" style={{ marginTop: expectedText ? "20px" : "0" }}>
           <button className="confirm-modal-cancel" onClick={onCancel}>Cancel</button>
-          <button className="confirm-modal-confirm" onClick={onConfirm}>{confirmLabel}</button>
+          <button 
+            className="confirm-modal-confirm" 
+            onClick={isValid ? onConfirm : undefined}
+            style={{ opacity: isValid ? 1 : 0.5, cursor: isValid ? "pointer" : "not-allowed" }}
+          >
+            {confirmLabel}
+          </button>
         </div>
       </div>
     </div>
@@ -130,7 +170,7 @@ function App() {
       <Route path="/" element={<ProtectedRoute user={user}><Home /></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute user={user}><Profile /></ProtectedRoute>} />
       <Route path="/project_folder/:folderId" element={<ProtectedRoute user={user}><ProjectFolder /></ProtectedRoute>} />
-      
+
       {/* Interactive Presentation Route */}
       <Route path="/presentation" element={<Presentation />} />
 
@@ -179,15 +219,15 @@ function FlyingClone({ data, onComplete }) {
     ? [oy, oy - 55, ty]          // rises a bit, then falls into bin
     : [oy, oy - 70, ty];          // generous upward arc then settles
 
-  const xTimes   = type === "delete" ? [0, 0.28, 1] : [0, 0.45, 1];
-  const yTimes   = type === "delete" ? [0, 0.22, 1] : [0, 0.5,  1];
+  const xTimes = type === "delete" ? [0, 0.28, 1] : [0, 0.45, 1];
+  const yTimes = type === "delete" ? [0, 0.22, 1] : [0, 0.5, 1];
 
   // Rotation: folders tumble naturally as they fly
   const rotateKeyframes = type === "delete"
     ? [0, -12, 8, -4, 0]     // quick wobble then straightens as it drops
     : [0, tx > ox ? 15 : -15, 0];  // lean into direction of travel
 
-  const scaleKeyframes  = type === "delete"
+  const scaleKeyframes = type === "delete"
     ? [1, 0.88, 0.72, 0.45, 0.1]  // shrinks as it falls into bin
     : [1, 0.80, 0.55, 0.22];       // compress and absorb into archive
 
@@ -211,9 +251,9 @@ function FlyingClone({ data, onComplete }) {
       transition={{
         duration: dur,
         x: { times: xTimes, ease: type === "delete" ? [0.2, 0, 0.6, 1] : "easeInOut" },
-        y: { times: yTimes, ease: type === "delete" ? [[0.22,1.2,0.5,1],[0.55,0,0.45,1]] : [[0.3,1.4,0.5,1],[0.6,0,0.4,1]] },
-        scale:   { ease: "easeIn" },
-        rotate:  { ease: "easeInOut" },
+        y: { times: yTimes, ease: type === "delete" ? [[0.22, 1.2, 0.5, 1], [0.55, 0, 0.45, 1]] : [[0.3, 1.4, 0.5, 1], [0.6, 0, 0.4, 1]] },
+        scale: { ease: "easeIn" },
+        rotate: { ease: "easeInOut" },
         opacity: { ease: "easeIn" },
       }}
       onAnimationComplete={onComplete}
@@ -267,7 +307,7 @@ function Home() {
 
   useEffect(() => {
     api.getFolders().then(setFolders).catch(() => { }).finally(() => setLoading(false));
-    api.getProfile().then(setProfile).catch(() => {});
+    api.getProfile().then(setProfile).catch(() => { });
   }, []);
 
   const handleAddFolder = async () => {
@@ -285,9 +325,20 @@ function Home() {
     setDeletingId(id);
     try {
       await api.deleteFolder(id);
-    } catch (e) { 
+      // Remove folder from state immediately
+      setFolders((p) => p.filter((f) => f.id !== id));
+      
+      showToast("🗑️ Folder deleted", "success", async () => {
+        try {
+          await api.undoLastAction();
+          api.getFolders().then(setFolders).catch(console.error);
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+    } catch (e) {
       showToast(e.message, "error");
-      api.getFolders().then(setFolders).catch(() => {});
+      api.getFolders().then(setFolders).catch(() => { });
     }
     finally { setDeletingId(null); }
   };
@@ -299,7 +350,7 @@ function Home() {
     } catch (e) {
       showToast(e.message, "error");
       // Roll back: re-fetch folders from server
-      api.getFolders().then(setFolders).catch(() => {});
+      api.getFolders().then(setFolders).catch(() => { });
     }
   };
 
@@ -412,10 +463,10 @@ function Home() {
         <Link to="/profile" style={{ marginLeft: "auto", textDecoration: "none" }}>
           {profile ? (
             profile.profile_pic_url ? (
-              <img 
-                src={api.getProfilePicUrl(profile.id)} 
-                alt="Profile" 
-                className="nav-profile-avatar" 
+              <img
+                src={api.getProfilePicUrl(profile.id)}
+                alt="Profile"
+                className="nav-profile-avatar"
               />
             ) : (
               <div className="nav-profile-avatar-fallback">
@@ -454,7 +505,7 @@ function Home() {
               </button>
             )}
           </div>
-          
+
           <AnimatePresence mode="wait">
             <motion.div
               key={viewMode}
@@ -499,9 +550,9 @@ function Home() {
           </AnimatePresence>
 
           {/* Absolute Dashboard Actions */}
-          <button 
+          <button
             id="dashboard-archive-btn"
-            className={`archive_btn absolute-bottom-left ${archiveState}`} 
+            className={`archive_btn absolute-bottom-left ${archiveState}`}
             onClick={() => setViewMode(viewMode === "normal" ? "archived" : "normal")}
             style={viewMode === "archived" ? { background: '#7f8c8d' } : {}}
           >
@@ -515,9 +566,9 @@ function Home() {
 
           {/* Flying Clone Component */}
           {animatingFolder && (
-            <FlyingClone 
-              data={animatingFolder} 
-              onComplete={handleAnimationComplete} 
+            <FlyingClone
+              data={animatingFolder}
+              onComplete={handleAnimationComplete}
             />
           )}
         </div>
@@ -594,14 +645,15 @@ function Home() {
           </div>
         </Modal>
       )}
-      
+
       {/* Archive Modal Removed. View is now inline-swapped. */}
 
       {confirmDelete && (
         <ConfirmModal
           title="Delete Folder"
-          message={`“${confirmDelete.name}” and all its files, notes, and tasks will be permanently deleted. This cannot be undone.`}
+          message={`“${confirmDelete.name}” and all its files, notes, and tasks will be permanently deleted. This cannot be undone unless you undo immediately.`}
           confirmLabel="Delete Forever"
+          expectedText={confirmDelete.name}
           onCancel={() => setConfirmDelete(null)}
           onConfirm={() => {
             const folder = confirmDelete;
@@ -669,7 +721,7 @@ function HomeChatbot({ folders, setFolders }) {
     setSessionId(uuidv4());
     setMessages([{ role: "bot", text: "👋 Hi! I'm your ResHub assistant. Ask me to open a folder, add tasks, generate documents, or anything else." }]);
     // Refresh history so the old convo appears
-    api.getGlobalHistory().then(setSessions).catch(() => {});
+    api.getGlobalHistory().then(setSessions).catch(() => { });
   };
 
   const loadSession = (s) => {
@@ -681,7 +733,7 @@ function HomeChatbot({ folders, setFolders }) {
   const deleteSession = async (e, sid) => {
     e.stopPropagation();
     setDeletingSession(sid);
-    await api.deleteGlobalSession(sid).catch(() => {});
+    await api.deleteGlobalSession(sid).catch(() => { });
     setSessions((p) => p.filter((s) => s.session_id !== sid));
     setDeletingSession(null);
   };
@@ -691,7 +743,7 @@ function HomeChatbot({ folders, setFolders }) {
 
   // Pre-fetch history on mount for instant sidebar
   useEffect(() => {
-    api.getGlobalHistory().then(setSessions).catch(() => {});
+    api.getGlobalHistory().then(setSessions).catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -818,8 +870,8 @@ function HomeChatbot({ folders, setFolders }) {
     <div className="chatbot-inner" style={{ position: "relative", display: "flex", flexDirection: "column", height: "100%" }}>
       <div className="chatbot-topbar">
         <div style={{ display: "flex", gap: 8 }}>
-          <button 
-            className="chatbot-icon-btn" 
+          <button
+            className="chatbot-icon-btn"
             onClick={toggleHistory}
             title="Toggle History Sidebar"
             style={{ fontSize: "20px", marginRight: "5px" }}
@@ -833,7 +885,7 @@ function HomeChatbot({ folders, setFolders }) {
         {showHistory && (
           <div className="history-sidebar">
             <button className="history-new-btn" onClick={newConversation}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
               New Chat
             </button>
             <p className="history-label">Recent</p>
@@ -860,7 +912,7 @@ function HomeChatbot({ folders, setFolders }) {
                     >
                       {isDeleting
                         ? <span className="btn-spinner btn-spinner--dark" style={{ width: 12, height: 12 }} />
-                        : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+                        : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /></svg>
                       }
                     </button>
                   </div>

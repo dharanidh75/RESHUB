@@ -131,8 +131,9 @@ export const api = {
   // Folders
   getFolders:   ()           => request("GET", "/folders/"),
   createFolder: (name, desc) => request("POST", "/folders/", { name, description: desc }),
-  updateFolder: (id, data)   => request("PUT", `/folders/${id}`, data),
-  deleteFolder: (id)         => request("DELETE", `/folders/${id}`),
+  updateFolder: (id, updates) => request("PUT", `/folders/${id}`, updates),
+  deleteFolder: (id) => request("DELETE", `/folders/${id}`),
+  undoLastAction: () => request("POST", "/folders/undo"),
   getFolder:    (id)         => request("GET", `/folders/${id}`),
 
   // Resources

@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, Column, Integer, String, Boolean, Text, DateTime, ForeignKey
+from sqlalchemy import create_engine, Column, Integer, String, Boolean, Text, DateTime, ForeignKey, JSON
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 from datetime import datetime
@@ -49,6 +49,7 @@ class Folder(Base):
     description = Column(Text, nullable=True)
     user_id     = Column(Integer, ForeignKey("users.id"), nullable=False)
     created_at  = Column(DateTime, default=datetime.utcnow)
+    deleted_at  = Column(DateTime, nullable=True)
     is_archived = Column(Boolean, default=False, nullable=False)
     owner       = relationship("User", back_populates="folders")
     resources   = relationship("Resource", back_populates="folder", cascade="all, delete")
@@ -65,6 +66,7 @@ class Resource(Base):
     filepath    = Column(String(500), nullable=False)
     folder_id   = Column(Integer, ForeignKey("folders.id"), nullable=False)
     uploaded_at = Column(DateTime, default=datetime.utcnow)
+    deleted_at  = Column(DateTime, nullable=True)
     indexed     = Column(Boolean, default=False)
     folder      = relationship("Folder", back_populates="resources")
 
@@ -77,6 +79,7 @@ class Note(Base):
     folder_id  = Column(Integer, ForeignKey("folders.id"), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    deleted_at = Column(DateTime, nullable=True)
     folder     = relationship("Folder", back_populates="notes")
 
 
@@ -88,6 +91,7 @@ class Task(Base):
     deadline    = Column(DateTime, nullable=True)
     folder_id   = Column(Integer, ForeignKey("folders.id"), nullable=False)
     created_at  = Column(DateTime, default=datetime.utcnow)
+    deleted_at  = Column(DateTime, nullable=True)
     folder      = relationship("Folder", back_populates="tasks")
 
 
@@ -102,8 +106,10 @@ class ChatHistory(Base):
     text          = Column(Text, nullable=False)
     intent        = Column(String(50), nullable=True)
     sources       = Column(Integer, default=0)
+    source_chunk_ids = Column(JSON, nullable=True)
     created_at    = Column(DateTime, default=datetime.utcnow)
     folder        = relationship("Folder", back_populates="history")
+    feedback      = relationship("Feedback", back_populates="message", cascade="all, delete")
 
 
 class ExternalResource(Base):
@@ -118,6 +124,30 @@ class ExternalResource(Base):
     created_at  = Column(DateTime, default=datetime.utcnow)
     folder      = relationship("Folder", back_populates="external_resources")
 
+class Feedback(Base):
+    __tablename__ = "feedback"
+    id         = Column(Integer, primary_key=True, index=True)
+    message_id = Column(Integer, ForeignKey("chat_history.id"), nullable=False)
+    user_id    = Column(Integer, ForeignKey("users.id"), nullable=False)
+    rating     = Column(String(10), nullable=False) # 'up' or 'down'
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    message    = relationship("ChatHistory", back_populates="feedback")
+    user       = relationship("User")
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+    id               = Column(Integer, primary_key=True, index=True)
+    user_id          = Column(Integer, ForeignKey("users.id"), nullable=False)
+    folder_id        = Column(Integer, ForeignKey("folders.id"), nullable=True)
+    action           = Column(String(50), nullable=False)
+    target_type      = Column(String(50), nullable=False)
+    target_id        = Column(Integer, nullable=False)
+    payload_snapshot = Column(JSON, nullable=True)
+    created_at       = Column(DateTime, default=datetime.utcnow)
+    
+    user   = relationship("User")
+    folder = relationship("Folder")
 
 def get_db():
     db = SessionLocal()

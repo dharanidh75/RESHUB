@@ -19,7 +19,7 @@ def link_drive_file(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id).first()
+    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
     if not folder:
         raise HTTPException(status_code=404, detail="Folder not found")
 
@@ -43,7 +43,7 @@ def get_drive_files(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id).first()
+    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
     if not folder:
         raise HTTPException(status_code=404, detail="Folder not found")
 
@@ -57,7 +57,7 @@ def delete_drive_file(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id).first()
+    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
     if not folder:
         raise HTTPException(status_code=404, detail="Folder not found")
 

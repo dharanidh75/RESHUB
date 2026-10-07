@@ -80,7 +80,7 @@ async def startup():
                 conn.commit()
                 print("✅ Migrated: chat_history.folder_id nullable")
             except Exception:
-                pass
+                conn.rollback()
 
             # 🚀 NEW: Add session_id to chat_history
             try:
@@ -88,7 +88,7 @@ async def startup():
                 conn.commit()
                 print("✅ Migrated: chat_history.session_id added")
             except Exception:
-                pass
+                conn.rollback()
 
             # 🚀 NEW: Add unique_id to users
             try:
@@ -96,7 +96,7 @@ async def startup():
                 conn.commit()
                 print("✅ Migrated: users.unique_id added")
             except Exception:
-                pass
+                conn.rollback()
 
             # 🚀 NEW: Add is_archived to folders
             try:
@@ -104,15 +104,16 @@ async def startup():
                 conn.commit()
                 print("✅ Migrated: folders.is_archived added")
             except Exception:
-                pass
+                conn.rollback()
 
             # 🚀 NEW: Add firebase_uid to users
             try:
-                conn.execute(__import__("sqlalchemy").text("ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(255) UNIQUE NULL"))
+                conn.execute(__import__("sqlalchemy").text("ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(255) UNIQUE"))
                 conn.commit()
                 print("✅ Migrated: users.firebase_uid added")
-            except Exception:
-                pass
+            except Exception as e:
+                conn.rollback()
+                print(f"Migration firebase_uid skipped or failed: {e}")
 
             # 🚀 NEW: Make hashed_pw nullable (MySQL syntax)
             try:
@@ -120,7 +121,7 @@ async def startup():
                 conn.commit()
                 print("✅ Migrated: users.hashed_pw nullable (MySQL)")
             except Exception:
-                pass
+                conn.rollback()
 
             # 🚀 NEW: Make hashed_pw nullable (PostgreSQL syntax)
             try:
@@ -128,7 +129,7 @@ async def startup():
                 conn.commit()
                 print("✅ Migrated: users.hashed_pw nullable (PostgreSQL)")
             except Exception:
-                pass
+                conn.rollback()
 
             # Backfill existing users with unique_ids
             try:
@@ -142,6 +143,7 @@ async def startup():
                 if res:
                     print(f"✅ Backfilled {len(res)} users with unique_id")
             except Exception as e:
+                conn.rollback()
                 print(f"⚠️ Error backfilling unique_ids: {e}")
     except Exception as e:
         print(f"Migration runner encountered an error: {e}")

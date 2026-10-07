@@ -179,11 +179,11 @@ def generate_document(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id).first()
+    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
     if not folder:
         raise HTTPException(404, "Folder not found")
 
-    notes = db.query(Note).filter(Note.folder_id == folder_id).all()
+    notes = db.query(Note).filter(Note.folder_id == folder_id, Note.deleted_at.is_(None)).all()
     filtered_notes = [n for n in notes if not (n.title and n.title.startswith("Summary —"))]
 
     # Retrieve ALL chunks from ChromaDB

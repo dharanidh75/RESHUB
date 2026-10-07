@@ -67,11 +67,11 @@ def get_current_user(
         email = decoded_token.get("email")
         
         if email:
-            name = decoded_token.get("name", email.split('@')[0])
+            name = decoded_token.get("name") or email.split('@')[0]
         else:
             # Fallback for GitHub users with private emails
             email = f"{firebase_uid}@github-private.local"
-            name = decoded_token.get("name", f"user_{firebase_uid[:6]}")
+            name = decoded_token.get("name") or f"user_{firebase_uid[:6]}"
     except Exception as e:
         print(f"Firebase token verification failed: {e}")
         raise auth_exception

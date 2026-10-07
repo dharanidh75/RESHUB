@@ -85,14 +85,30 @@ def _dispatch(tool: str, args: dict, state: AgentState) -> dict:
         user = db.query(User).filter(User.unique_id == state["user_unique_id"]).first()
         user_id = user.id if user else None
         return _navigate_folder(args, db, user_id)
+    if tool == "archive_folder":
+        from database import User
+        user = db.query(User).filter(User.unique_id == state["user_unique_id"]).first()
+        user_id = user.id if user else None
+        return _archive_folder(args, db, user_id)
+    if tool == "delete_folder":
+        from database import User
+        user = db.query(User).filter(User.unique_id == state["user_unique_id"]).first()
+        user_id = user.id if user else None
+        return _delete_folder(args, db, user_id)
     if tool == "create_todo":
         return _create_todo(args, db, folder_id)
     if tool == "delete_todo":
-        return _delete_todo(args, db, folder_id)
+        from database import User
+        user = db.query(User).filter(User.unique_id == state["user_unique_id"]).first()
+        user_id = user.id if user else None
+        return _delete_todo(args, db, folder_id, user_id)
     if tool == "create_note":
         return _create_note(args, db, folder_id)
     if tool == "delete_note":
-        return _delete_note(args, db, folder_id)
+        from database import User
+        user = db.query(User).filter(User.unique_id == state["user_unique_id"]).first()
+        user_id = user.id if user else None
+        return _delete_note(args, db, folder_id, user_id)
     if tool == "list_resources":
         return _list_resources(db, folder_id)
     if tool == "generate_summary":
@@ -105,7 +121,7 @@ def _dispatch(tool: str, args: dict, state: AgentState) -> dict:
 def _create_folder(args: dict, db, user_id: int) -> dict:
     from database import Folder
     name     = args["folder_name"].strip()
-    existing = db.query(Folder).filter(Folder.user_id == user_id, Folder.name == name).first()
+    existing = db.query(Folder).filter(Folder.user_id == user_id, Folder.name == name, Folder.deleted_at.is_(None)).first()
     if existing:
         return {"status": "exists", "message": f"📁 A folder named **{name}** already exists."}
     folder = Folder(name=name, user_id=user_id)
@@ -118,13 +134,59 @@ def _create_folder(args: dict, db, user_id: int) -> dict:
 def _navigate_folder(args: dict, db, user_id: int) -> dict:
     from database import Folder
     name    = args["folder_name"].strip()
-    folders = db.query(Folder).filter(Folder.user_id == user_id).all()
+    folders = db.query(Folder).filter(Folder.user_id == user_id, Folder.deleted_at.is_(None)).all()
     match   = next((f for f in folders if f.name.lower() == name.lower()), None)
     if match:
         return {"status": "success", "message": f"📁 Opening **{match.name}**...",
                 "intent": "navigate_folder", "folder_id": match.id, "folder_name": match.name}
     names = "\n".join(f"• {f.name}" for f in folders)
     return {"status": "not_found", "message": f"❌ No folder named **{name}**. Your folders:\n\n{names}"}
+
+
+def _archive_folder(args: dict, db, user_id: int) -> dict:
+    from database import Folder
+    name    = args["folder_name"].strip()
+    folders = db.query(Folder).filter(Folder.user_id == user_id, Folder.deleted_at.is_(None)).all()
+    match   = next((f for f in folders if f.name.lower() == name.lower()), None)
+    if not match:
+        match = next((f for f in folders if name.lower() in f.name.lower()), None)
+    if match:
+        if match.is_archived:
+            return {"status": "success", "message": f"📁 Folder **{match.name}** is already archived."}
+        match.is_archived = True
+        db.commit()
+        return {"status": "success", "message": f"📦 Folder **{match.name}** has been moved to the archive.", "intent": "folder_agent"}
+    
+    names = "\n".join(f"• {f.name}" for f in folders)
+    return {"status": "not_found", "message": f"❌ No folder matching **{name}** found to archive."}
+
+
+def _delete_folder(args: dict, db, user_id: int) -> dict:
+    from database import Folder, AuditLog
+    from datetime import datetime
+    
+    name    = args["folder_name"].strip()
+    folders = db.query(Folder).filter(Folder.user_id == user_id, Folder.deleted_at.is_(None)).all()
+    match   = next((f for f in folders if f.name.lower() == name.lower()), None)
+    if not match:
+        match = next((f for f in folders if name.lower() in f.name.lower()), None)
+    if match:
+        audit = AuditLog(
+            user_id=user_id,
+            folder_id=match.id,
+            action="delete",
+            target_type="folder",
+            target_id=match.id,
+            payload_snapshot={"folder_name": match.name}
+        )
+        db.add(audit)
+        
+        match.deleted_at = datetime.utcnow()
+        db.commit()
+        return {"status": "success", "message": f"🗑️ Folder **{match.name}** has been permanently deleted.", "intent": "folder_agent"}
+    
+    names = "\n".join(f"• {f.name}" for f in folders)
+    return {"status": "not_found", "message": f"❌ No folder matching **{name}** found to delete."}
 
 
 def _create_todo(args: dict, db, folder_id: Optional[int]) -> dict:
@@ -138,19 +200,32 @@ def _create_todo(args: dict, db, folder_id: Optional[int]) -> dict:
     return {"status": "success", "message": f"✅ Task added: **{text}**", "intent": "task_agent"}
 
 
-def _delete_todo(args: dict, db, folder_id: Optional[int]) -> dict:
+def _delete_todo(args: dict, db, folder_id: Optional[int], user_id: int) -> dict:
     if folder_id is None:
         return {"status": "error", "message": "⚠️ Open a project folder first."}
-    from database import Task
+    from database import Task, AuditLog
+    from datetime import datetime
+    
     name  = args["todo_name"].strip()
-    tasks = db.query(Task).filter(Task.folder_id == folder_id).all()
+    tasks = db.query(Task).filter(Task.folder_id == folder_id, Task.deleted_at.is_(None)).all()
     match = next((t for t in tasks if t.text.lower() == name.lower()), None)
     if not match:
         # fuzzy: partial match
         match = next((t for t in tasks if name.lower() in t.text.lower()), None)
     if not match:
         return {"status": "not_found", "message": f"❌ No task matching **{name}** found."}
-    db.delete(match)
+    
+    audit = AuditLog(
+        user_id=user_id,
+        folder_id=folder_id,
+        action="delete",
+        target_type="task",
+        target_id=match.id,
+        payload_snapshot={"task_text": match.text, "completed": match.completed}
+    )
+    db.add(audit)
+    
+    match.deleted_at = datetime.utcnow()
     db.commit()
     return {"status": "success", "message": f"🗑️ Task **{match.text}** deleted.", "intent": "task_agent"}
 
@@ -167,18 +242,31 @@ def _create_note(args: dict, db, folder_id: Optional[int]) -> dict:
     return {"status": "success", "message": f"✅ Note created: **{title}**", "intent": "notes_agent"}
 
 
-def _delete_note(args: dict, db, folder_id: Optional[int]) -> dict:
+def _delete_note(args: dict, db, folder_id: Optional[int], user_id: int) -> dict:
     if folder_id is None:
         return {"status": "error", "message": "⚠️ Open a project folder first."}
-    from database import Note
+    from database import Note, AuditLog
+    from datetime import datetime
+    
     title = args["note_title"].strip()
-    notes = db.query(Note).filter(Note.folder_id == folder_id).all()
+    notes = db.query(Note).filter(Note.folder_id == folder_id, Note.deleted_at.is_(None)).all()
     match = next((n for n in notes if n.title.lower() == title.lower()), None)
     if not match:
         match = next((n for n in notes if title.lower() in n.title.lower()), None)
     if not match:
         return {"status": "not_found", "message": f"❌ No note matching **{title}** found."}
-    db.delete(match)
+    
+    audit = AuditLog(
+        user_id=user_id,
+        folder_id=folder_id,
+        action="delete",
+        target_type="note",
+        target_id=match.id,
+        payload_snapshot={"title": match.title}
+    )
+    db.add(audit)
+    
+    match.deleted_at = datetime.utcnow()
     db.commit()
     return {"status": "success", "message": f"🗑️ Note **{match.title}** deleted.", "intent": "notes_agent"}
 
@@ -187,7 +275,7 @@ def _list_resources(db, folder_id: Optional[int]) -> dict:
     if folder_id is None:
         return {"status": "error", "message": "⚠️ Open a project folder to see its resources."}
     from database import Resource
-    resources = db.query(Resource).filter(Resource.folder_id == folder_id).all()
+    resources = db.query(Resource).filter(Resource.folder_id == folder_id, Resource.deleted_at.is_(None)).all()
     if not resources:
         return {"status": "success", "message": "No resources uploaded yet. Upload files from the Resources tab."}
     lines = "\n".join(f"📄 {r.filename}" for r in resources)
@@ -202,7 +290,7 @@ def _generate_summary(db, folder_id: Optional[int], state: AgentState) -> dict:
     from rag.chroma_store import get_collection
     from datetime import datetime
 
-    folder = db.query(Folder).filter(Folder.id == folder_id).first()
+    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.deleted_at.is_(None)).first()
 
     try:
         collection = get_collection(folder_id)
@@ -213,11 +301,11 @@ def _generate_summary(db, folder_id: Optional[int], state: AgentState) -> dict:
         print(f"[Summary Generation] Failed to fetch Chroma docs: {e}")
         chunks = []
 
-    resources = db.query(Resource).filter(Resource.folder_id == folder_id).all()
+    resources = db.query(Resource).filter(Resource.folder_id == folder_id, Resource.deleted_at.is_(None)).all()
     file_list = ", ".join([r.filename for r in resources]) if resources else "No files attached."
     indexed_count = sum(1 for r in resources if r.indexed) if resources else 0
 
-    notes = db.query(Note).filter(Note.folder_id == folder_id).all()
+    notes = db.query(Note).filter(Note.folder_id == folder_id, Note.deleted_at.is_(None)).all()
     notes_text = "\n".join(f"- {n.title}: {(n.content or '')[:200]}" for n in notes)
 
     if not chunks and resources:
@@ -437,7 +525,7 @@ def run_graph(
             
             if folder_id:
                 from database import Resource
-                resources = db.query(Resource).filter(Resource.folder_id == folder_id).all()
+                resources = db.query(Resource).filter(Resource.folder_id == folder_id, Resource.deleted_at.is_(None)).all()
                 file_list = ", ".join([r.filename for r in resources]) if resources else "None"
                 build.append({"role": "system", "content": f"[Uploaded Files in Workspace]: {file_list}. (These are the only project resources you should discuss if asked about resources.)"})
 

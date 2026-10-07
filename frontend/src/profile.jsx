@@ -4,7 +4,7 @@ import "./profile.css";
 import "./loading.css";
 import { api } from "./api";
 import { auth } from "./firebase";
-import { signOut } from "firebase/auth";
+import { signOut, verifyBeforeUpdateEmail, updatePassword, reauthenticateWithCredential, EmailAuthProvider, deleteUser } from "firebase/auth";
 
 /* ── Skeleton for profile page ──────────────────────────────────────────── */
 function ProfileSkeleton() {
@@ -116,28 +116,13 @@ function Profile() {
   };
 
   const handleSendEmailOtp = async () => {
-    if (emailOtpCountdown > 0) return;
     if (!emailFlow.newEmail.trim()) return setMsg({ type: "error", text: "Email cannot be empty." });
     setSaving(true); setMsg({ type: "", text: "" });
     try {
-      const res = await api.sendEmailOtp(emailFlow.newEmail.trim());
-      setEmailFlow({ ...emailFlow, step: "verify" });
-      setEmailOtpCountdown(20);
-      const otpText = res.otp_simulated ? ` (Simulated OTP: ${res.otp_simulated})` : "";
-      setMsg({ type: "success", text: `OTP sent to new email.${otpText}` });
-    } catch (err) { setMsg({ type: "error", text: err.message }); }
-    finally { setSaving(false); }
-  };
-
-  const handleVerifyEmailOtp = async () => {
-    if (!emailFlow.otp.trim()) return setMsg({ type: "error", text: "OTP cannot be empty." });
-    setSaving(true);
-    try {
-      await api.verifyEmailOtp(emailFlow.otp.trim(), emailFlow.newEmail.trim());
-      setMsg({ type: "success", text: "Email updated successfully!" });
+      await verifyBeforeUpdateEmail(auth.currentUser, emailFlow.newEmail.trim());
+      setMsg({ type: "success", text: "Verification link sent to new email. Please check your inbox and click the link to update your email." });
       setEmailFlow({ newEmail: "", otp: "", step: "input" });
-      setProfile({ ...profile, email: emailFlow.newEmail.trim() });
-    } catch (err) { setMsg({ type: "error", text: err.message }); }
+    } catch (err) { setMsg({ type: "error", text: err.message.replace("Firebase: ", "") }); }
     finally { setSaving(false); }
   };
 
@@ -150,10 +135,12 @@ function Profile() {
     }
     setSaving(true);
     try {
-      await api.changePassword(passFlow.currentPass, passFlow.newPass);
+      const credential = EmailAuthProvider.credential(auth.currentUser.email, passFlow.currentPass);
+      await reauthenticateWithCredential(auth.currentUser, credential);
+      await updatePassword(auth.currentUser, passFlow.newPass);
       setMsg({ type: "success", text: "Password changed successfully!" });
       setPassFlow({ currentPass: "", newPass: "", confirmNewPass: "" });
-    } catch (err) { setMsg({ type: "error", text: err.message }); }
+    } catch (err) { setMsg({ type: "error", text: err.message.replace("Firebase: ", "") }); }
     finally { setSaving(false); }
   };
 
@@ -176,14 +163,19 @@ function Profile() {
     if (!confirm("Are you absolutely sure you want to permanently delete your account? This action is irreversible.")) return;
     setSaving(true); setMsg({ type: "", text: "" });
     try {
-      await api.deleteAccount(deletePassword);
+      const credential = EmailAuthProvider.credential(auth.currentUser.email, deletePassword);
+      await reauthenticateWithCredential(auth.currentUser, credential);
+      
+      await auth.currentUser.getIdToken(true);
+      await api.deleteAccount();
+      
       setMsg({ type: "success", text: "Account deleted successfully. Redirecting..." });
       setTimeout(async () => {
         await signOut(auth);
         navigate("/auth");
       }, 2000);
     } catch (err) {
-      setMsg({ type: "error", text: err.message || "Failed to delete account." });
+      setMsg({ type: "error", text: err.message.replace("Firebase: ", "") || "Failed to delete account." });
     } finally {
       setSaving(false);
     }
@@ -412,7 +404,7 @@ function Profile() {
                         />
                       </div>
 
-                      {emailFlow.step === "input" ? (
+                      {emailFlow.step === "input" && (
                         <div className="settings-form-step">
                           <div className="settings-input-group">
                             <label className="settings-label">New Email Address</label>
@@ -428,47 +420,10 @@ function Profile() {
                           <button 
                             className="settings-action-btn" 
                             onClick={handleSendEmailOtp} 
-                            disabled={saving || emailOtpCountdown > 0}
-                            style={{ marginTop: '16px', background: emailOtpCountdown > 0 ? '#a0b6bb' : '#2b6777', cursor: emailOtpCountdown > 0 ? 'not-allowed' : 'pointer' }}
+                            disabled={saving}
+                            style={{ marginTop: '16px' }}
                           >
-                            {saving ? "Sending OTP..." : emailOtpCountdown > 0 ? `Resend OTP in ${emailOtpCountdown}s` : "Send Verification OTP"}
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="settings-form-step">
-                          <div className="settings-input-group">
-                            <label className="settings-label">Enter Verification OTP</label>
-                            <input 
-                              type="text" 
-                              className="modal-input" 
-                              placeholder="123456" 
-                              value={emailFlow.otp} 
-                              onChange={(e) => setEmailFlow({ ...emailFlow, otp: e.target.value })} 
-                              disabled={saving} 
-                            />
-                            <div className="otp-resend-container" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <button 
-                                type="button" 
-                                className="otp-resend-link-btn" 
-                                onClick={() => {
-                                  setEmailFlow({ ...emailFlow, step: "input", otp: "" });
-                                  setMsg({ type: "", text: "" });
-                                }}
-                                style={{ color: '#c0392b', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', fontSize: '11.5px', padding: 0 }}
-                              >
-                                ← Change entered email
-                              </button>
-                              {emailOtpCountdown > 0 ? (
-                                <span className="otp-resend-countdown">Resend code in {emailOtpCountdown}s</span>
-                              ) : (
-                                <button className="otp-resend-link-btn" onClick={handleSendEmailOtp} disabled={saving}>
-                                  Resend Code
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                          <button className="settings-action-btn" onClick={handleVerifyEmailOtp} disabled={saving}>
-                            {saving ? "Verifying OTP..." : "Verify & Update Email"}
+                            {saving ? "Sending Link..." : "Send Verification Link"}
                           </button>
                         </div>
                       )}
