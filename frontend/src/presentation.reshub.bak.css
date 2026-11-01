@@ -1,0 +1,308 @@
+/* presentation.css */
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: #020617; /* Extreme Dark Mode */
+  color: #f8fafc;
+  font-family: 'Inter', sans-serif;
+  overflow: hidden; /* We will scroll on the container instead */
+}
+
+/* Three.js Fixed Background */
+.pres-bg-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Scrim for Text Legibility (UI/UX Promax Contrast Rule) */
+.pres-scrim {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 5;
+  pointer-events: none;
+  background: linear-gradient(to right, rgba(2, 6, 23, 0.95) 0%, rgba(2, 6, 23, 0.75) 45%, rgba(2, 6, 23, 0) 100%);
+}
+
+/* Scrolling Container with CSS Scroll Snapping */
+.pres-scroll-container {
+  position: relative;
+  z-index: 10;
+  width: 100vw;
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-snap-type: y mandatory;
+  scroll-behavior: smooth;
+  /* Hide scrollbar for a cinematic feel */
+  scrollbar-width: none; 
+}
+.pres-scroll-container::-webkit-scrollbar {
+  display: none;
+}
+
+/* Individual Sections */
+.pres-section {
+  width: 100%;
+  height: 100vh;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 8vw;
+  box-sizing: border-box;
+}
+
+/* Content Width */
+.pres-content-box {
+  max-width: 700px;
+  width: 100%;
+}
+
+.pres-content-full {
+  max-width: 1200px;
+  width: 100%;
+}
+
+/* Typography */
+.pres-title {
+  font-size: clamp(3.5rem, 8vw, 7rem);
+  font-weight: 900;
+  letter-spacing: -0.05em;
+  margin-bottom: 0.5rem;
+  background: linear-gradient(135deg, #00f0ff, #3b82f6, #9333ea);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 0 40px rgba(0, 240, 255, 0.2);
+  line-height: 1.1;
+}
+
+.pres-subtitle {
+  font-size: clamp(1.2rem, 3vw, 2rem);
+  font-weight: 300;
+  color: #94a3b8;
+  margin-bottom: 2rem;
+  letter-spacing: 0.02em;
+}
+
+.pres-heading {
+  font-size: clamp(2.5rem, 5vw, 4rem);
+  font-weight: 800;
+  color: #f8fafc;
+  margin-bottom: 1.5rem;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+
+/* Animated Workflow Diagram Styles */
+.pres-workflow-container {
+  width: 100%;
+  height: 60vh;
+  margin-top: 2rem;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.pres-workflow-svg {
+  width: 100%;
+  max-width: 1000px;
+  height: 100%;
+  overflow: visible;
+}
+
+.pres-workflow-node {
+  background: rgba(15, 23, 42, 0.7);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  border-radius: 16px;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  transition: all 0.3s ease;
+  padding: 10px;
+  box-sizing: border-box;
+}
+
+.pres-workflow-node:hover {
+  transform: translateY(-5px);
+  border-color: rgba(0, 240, 255, 0.9);
+  box-shadow: 0 15px 40px rgba(0, 240, 255, 0.3);
+}
+
+.pres-node-icon {
+  font-size: 2.5rem;
+  color: #00f0ff;
+  margin-bottom: 0.5rem;
+}
+
+.pres-node-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #f1f5f9;
+  margin-bottom: 0.2rem;
+}
+
+.pres-node-desc {
+  font-size: 0.75rem;
+  color: #94a3b8;
+  line-height: 1.2;
+}
+
+
+/* Legacy Workflow Styles (can be removed if no longer used, kept for safety) */
+.pres-diagram {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  margin-top: 2rem;
+}
+.pres-node {
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  border-radius: 20px;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: 160px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  transition: transform 0.3s ease;
+}
+.pres-arrow {
+  color: #3b82f6;
+  font-size: 2rem;
+  animation: pulseArrow 2s infinite ease-in-out;
+}
+@keyframes pulseArrow {
+  0%, 100% { opacity: 0.4; transform: translateX(0); }
+  50% { opacity: 1; transform: translateX(5px); }
+}
+.pres-diagram-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+
+/* Tech Stack Grid */
+.pres-tech-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 1.5rem;
+  margin-top: 2rem;
+}
+
+.pres-tech-card {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  transition: all 0.3s ease;
+}
+
+.pres-tech-card:hover {
+  background: rgba(0, 240, 255, 0.05);
+  border-color: rgba(0, 240, 255, 0.4);
+  transform: translateY(-5px);
+}
+
+.pres-tech-icon {
+  font-size: 3.5rem;
+  color: #f8fafc;
+}
+
+.pres-tech-name {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+/* Feature Grid */
+.pres-feature-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  margin-top: 2rem;
+}
+
+.pres-feature-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.8), rgba(2, 6, 23, 0.9));
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 16px;
+  padding: 1.5rem;
+}
+
+.pres-feature-icon {
+  font-size: 2.5rem;
+  color: #9333ea;
+  flex-shrink: 0;
+}
+
+.pres-feature-text h4 {
+  margin: 0 0 0.5rem 0;
+  color: #00f0ff;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.pres-feature-text p {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+/* Scroll indicator */
+.pres-scroll-indicator {
+  position: fixed;
+  bottom: 2rem;
+  left: 5vw;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  opacity: 0.6;
+  animation: pulse 2.5s infinite ease-in-out;
+  pointer-events: none;
+  color: #00f0ff;
+}
+
+.pres-scroll-indicator span {
+  font-size: 0.8rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.2; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(10px); }
+}

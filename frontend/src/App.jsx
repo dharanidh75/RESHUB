@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Route, Routes, Link, useNavigate, Navigate } from "react-router-dom";
+import { Route, Routes, Link, useNavigate, Navigate, useLocation } from "react-router-dom";
 import Profile from "./profile";
 import ProjectFolder from "./project_folder";
 import Auth from "./auth";
@@ -145,17 +145,47 @@ function PublicRoute({ children, user }) {
 /* ── App ──────────────────────────────────────────────────────────────────── */
 function App() {
   const [user, setUser] = useState(undefined);
+  const location = useLocation();
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-    });
-    return () => unsubscribe();
+    try {
+      const unsubscribe = onAuthStateChanged(
+        auth,
+        (currentUser) => {
+          setUser(currentUser);
+        },
+        (error) => {
+          console.warn("Firebase auth warning:", error);
+          setUser(null);
+        }
+      );
+      // Fallback timer: prevent white screen hanging if Firebase is unconfigured
+      const timer = setTimeout(() => {
+        setUser((prev) => (prev === undefined ? null : prev));
+      }, 1500);
+
+      return () => {
+        unsubscribe();
+        clearTimeout(timer);
+      };
+    } catch (e) {
+      console.warn("Firebase error:", e);
+      setUser(null);
+    }
   }, []);
+
+  // Public Presentation Route: Renders instantly without waiting for Auth state
+  if (location.pathname === "/presentation") {
+    return (
+      <Routes>
+        <Route path="/presentation" element={<Presentation />} />
+      </Routes>
+    );
+  }
 
   if (user === undefined) {
     return (
-      <div style={{ height: "100vh", display: "flex", justifyContent: "center", alignItems: "center" }}>
+      <div style={{ height: "100vh", display: "flex", justifyContent: "center", alignItems: "center", backgroundColor: "#020617" }}>
         <span className="btn-spinner btn-spinner--dark" style={{ width: 40, height: 40 }} />
       </div>
     );

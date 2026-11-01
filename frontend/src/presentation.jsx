@@ -3,98 +3,149 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { motion, useScroll, useTransform, useInView } from 'framer-motion';
 import * as THREE from 'three';
 import { 
-  FolderLock, 
   Brain, 
   Files, 
   CheckCircle, 
-  Path as PathIcon, 
   Database, 
-  Globe, 
   Wrench,
   Cube,
-  Lightning,
   TreeStructure,
   Warning,
-  Atom,
   Cpu,
   ShareNetwork,
   Fire,
   Check,
-  Notepad,
-  DownloadSimple,
   ListChecks,
   ClockCounterClockwise,
-  Folders,
-  TextAa,
-  Robot,
-  AppWindow,
-  Lightbulb,
   FileText,
-  User
+  User,
+  ArrowRight,
+  Sparkle,
+  Shield,
+  ArrowsSplit,
+  Path as PathIcon,
+  Lightning
 } from '@phosphor-icons/react';
 import './presentation.css';
 
-// --- Img2Threejs Helper ---
-function getParticleShapeText(text, scale = 1.5) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, 1024, 512);
-  
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '900 160px Inter, sans-serif'; 
-  ctx.fillText(text, 512, 256);
-  
-  const imgData = ctx.getImageData(0, 0, 1024, 512);
-  const data = imgData.data;
-  
+// --- Img2Threejs Rasterization Helpers ---
+function generateFallbackShape(count = 4000) {
   const positions = [];
-  for (let y = 0; y < 512; y += 3) { 
-    for (let x = 0; x < 1024; x += 3) {
-      const i = (y * 1024 + x) * 4;
-      if (data[i] > 128) {
-        positions.push((x - 512) * 0.04 * scale, -(y - 256) * 0.04 * scale, 0);
-      }
-    }
+  for (let i = 0; i < count; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos((Math.random() * 2) - 1);
+    const r = 9 + Math.random() * 3.5;
+    positions.push(
+      r * Math.sin(phi) * Math.cos(theta),
+      r * Math.sin(phi) * Math.sin(theta),
+      r * Math.cos(phi)
+    );
   }
   return positions;
 }
 
-async function getParticleShapeIcon(IconComponent, scale = 1.2) {
-  const svgString = renderToStaticMarkup(<IconComponent size={300} color="white" weight="regular" />);
-  
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgString);
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 512;
-      canvas.height = 512;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, 512, 512);
-      ctx.drawImage(img, 106, 106, 300, 300); 
-      
-      const imgData = ctx.getImageData(0, 0, 512, 512).data;
-      const positions = [];
-      for (let y = 0; y < 512; y += 3) {
-        for (let x = 0; x < 512; x += 3) {
-          const i = (y * 512 + x) * 4;
-          if (imgData[i] > 100) { 
-            positions.push((x - 256) * 0.06 * scale, -(y - 256) * 0.06 * scale, 0);
-          }
+function getParticleShapeText(text, scale = 1.0) {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 1024, 512);
+    
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // For two-word text like THANK YOU, split and stack
+    if (text.includes(' ')) {
+      const words = text.split(' ');
+      ctx.font = '900 130px Inter, sans-serif';
+      const lineH = 145;
+      const startY = 256 - (lineH * (words.length - 1)) / 2;
+      words.forEach((word, idx) => {
+        ctx.fillText(word, 512, startY + idx * lineH);
+      });
+    } else {
+      ctx.font = '900 170px Inter, sans-serif';
+      ctx.fillText(text, 512, 256);
+    }
+    
+    const imgData = ctx.getImageData(0, 0, 1024, 512);
+    const data = imgData.data;
+    
+    const positions = [];
+    for (let y = 0; y < 512; y += 2) { 
+      for (let x = 0; x < 1024; x += 2) {
+        const i = (y * 1024 + x) * 4;
+        if (data[i] > 110) {
+          positions.push((x - 512) * 0.04 * scale, -(y - 256) * 0.04 * scale, 0);
         }
       }
-      resolve(positions);
-    };
+    }
+    return positions.length > 0 ? positions : generateFallbackShape();
+  } catch (err) {
+    return generateFallbackShape();
+  }
+}
+
+async function getParticleShapeIcon(IconComponent, scale = 1.25) {
+  let svgString = '';
+  try {
+    if (typeof renderToStaticMarkup === 'function') {
+      svgString = renderToStaticMarkup(<IconComponent size={300} color="white" weight="regular" />);
+    }
+  } catch (err) {
+    console.warn("SVG render notice:", err);
+  }
+
+  if (!svgString) {
+    return generateFallbackShape();
+  }
+  
+  return new Promise((resolve) => {
+    try {
+      const img = new Image();
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgString);
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 512;
+          canvas.height = 512;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, 512, 512);
+          ctx.drawImage(img, 106, 106, 300, 300); 
+          
+          const imgData = ctx.getImageData(0, 0, 512, 512).data;
+          const positions = [];
+          for (let y = 0; y < 512; y += 2) { 
+            for (let x = 0; x < 512; x += 2) {
+              const i = (y * 512 + x) * 4;
+              if (imgData[i] > 90) { 
+                positions.push((x - 256) * 0.06 * scale, -(y - 256) * 0.06 * scale, 0);
+              }
+            }
+          }
+          resolve(positions.length > 0 ? positions : generateFallbackShape());
+        } catch (e) {
+          resolve(generateFallbackShape());
+        }
+      };
+      img.onerror = () => {
+        resolve(generateFallbackShape());
+      };
+      setTimeout(() => {
+        resolve(generateFallbackShape());
+      }, 600);
+    } catch (e) {
+      resolve(generateFallbackShape());
+    }
   });
 }
 
+// Fixed ScrollSection: Slide 0 is 100% visible immediately at scrollYProgress = 0
 const ScrollSection = ({ children, scrollYProgress, index, totalSections, fullWidth = false }) => {
   const sectionStart = index / totalSections;
   const sectionPeak = (index + 0.5) / totalSections;
@@ -102,14 +153,26 @@ const ScrollSection = ({ children, scrollYProgress, index, totalSections, fullWi
 
   const opacity = useTransform(
     scrollYProgress,
-    [sectionStart, sectionPeak - 0.05, sectionPeak + 0.05, sectionEnd],
-    [0, 1, 1, 0]
+    index === 0
+      ? [0, sectionPeak, sectionEnd]
+      : index === totalSections - 1
+      ? [sectionStart, sectionPeak, 1]
+      : [sectionStart, sectionPeak - 0.04, sectionPeak + 0.04, sectionEnd],
+    index === 0
+      ? [1, 1, 0]
+      : index === totalSections - 1
+      ? [0, 1, 1]
+      : [0, 1, 1, 0]
   );
   
   const y = useTransform(
     scrollYProgress,
-    [sectionStart, sectionPeak],
-    [40, 0]
+    index === 0
+      ? [0, sectionPeak]
+      : [sectionStart, sectionPeak],
+    index === 0
+      ? [0, 0]
+      : [25, 0]
   );
 
   return (
@@ -121,16 +184,16 @@ const ScrollSection = ({ children, scrollYProgress, index, totalSections, fullWi
   );
 };
 
-// SVG Animated Diagram Component
-const AnimatedWorkflow = () => {
+// Interactive Animated FileRAG Architecture Diagram Component
+const FileRagArchitectureDiagram = () => {
   const containerRef = useRef(null);
-  const isInView = useInView(containerRef, { once: false, margin: "-20%" });
+  const isInView = useInView(containerRef, { once: false, margin: "-10%" });
 
   const pathVariants = {
     hidden: { pathLength: 0, opacity: 0 },
     visible: { 
       pathLength: 1, 
-      opacity: 0.5,
+      opacity: 0.65,
       transition: { duration: 1.5, ease: "easeInOut" }
     }
   };
@@ -139,22 +202,23 @@ const AnimatedWorkflow = () => {
     animate: {
       offsetDistance: ["0%", "100%"],
       transition: {
-        duration: 3,
+        duration: 3.0,
         ease: "linear",
         repeat: Infinity
       }
     }
   };
 
-  const NodeObj = ({ x, y, icon: Icon, title, desc, delay }) => (
-    <foreignObject x={x - 70} y={y - 70} width="140" height="140">
+  const NodeObj = ({ x, y, icon: Icon, title, desc, delay, accent = "#00f5ff" }) => (
+    <foreignObject x={x - 80} y={y - 80} width="160" height="160">
       <motion.div 
         initial={{ scale: 0, opacity: 0 }}
         animate={isInView ? { scale: 1, opacity: 1 } : { scale: 0, opacity: 0 }}
-        transition={{ delay, duration: 0.5, type: "spring" }}
+        transition={{ delay, duration: 0.45, type: "spring" }}
         className="pres-workflow-node"
+        style={{ borderColor: `${accent}55` }}
       >
-        <Icon weight="regular" className="pres-node-icon" aria-hidden="true" />
+        <Icon weight="regular" className="pres-node-icon" style={{ color: accent }} aria-hidden="true" />
         <div className="pres-node-title">{title}</div>
         <div className="pres-node-desc">{desc}</div>
       </motion.div>
@@ -163,44 +227,63 @@ const AnimatedWorkflow = () => {
 
   return (
     <div ref={containerRef} className="pres-workflow-container">
-      <svg viewBox="0 0 1000 600" className="pres-workflow-svg">
+      <svg viewBox="0 0 1000 520" className="pres-workflow-svg">
         <defs>
-          <linearGradient id="lineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#9333ea" />
+          <linearGradient id="ragLineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#00f5ff" />
             <stop offset="50%" stopColor="#3b82f6" />
-            <stop offset="100%" stopColor="#00f0ff" />
+            <stop offset="100%" stopColor="#c084fc" />
           </linearGradient>
-          <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+          <filter id="ragGlow" x="-20%" y="-20%" width="140%" height="140%">
             <feGaussianBlur stdDeviation="5" result="blur" />
             <feComposite in="SourceGraphic" in2="blur" operator="over" />
           </filter>
         </defs>
 
-        <motion.path id="p1" d="M 120 300 L 250 300" stroke="url(#lineGrad)" strokeWidth="3" fill="none" 
+        {/* Connecting Data Paths */}
+        <motion.path id="fp1" d="M 120 260 L 270 260" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
           variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
-        <motion.path id="p2" d="M 390 300 L 500 300" stroke="url(#lineGrad)" strokeWidth="3" fill="none" 
+        
+        {/* Branch: Drift check -> Distill Buffer or Direct */}
+        <motion.path id="fp2" d="M 270 260 C 340 260, 340 130, 430 130" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
           variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
-        <motion.path id="p3" d="M 640 300 C 700 300, 700 150, 760 150" stroke="url(#lineGrad)" strokeWidth="3" fill="none" 
-          variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
-        <motion.path id="p4" d="M 640 300 L 760 300" stroke="url(#lineGrad)" strokeWidth="3" fill="none" 
-          variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
-        <motion.path id="p5" d="M 640 300 C 700 300, 700 450, 760 450" stroke="url(#lineGrad)" strokeWidth="3" fill="none" 
+        <motion.path id="fp3" d="M 270 260 C 340 260, 340 390, 430 390" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
           variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
 
-        <NodeObj x={120} y={300} icon={User} title="Input" desc="User Query" delay={0.1} />
-        <NodeObj x={320} y={300} icon={Brain} title="Memory" desc="Hybrid Context" delay={0.3} />
-        <NodeObj x={570} y={300} icon={PathIcon} title="Classifier" desc="Intent Router" delay={0.5} />
-        <NodeObj x={830} y={150} icon={Wrench} title="Executor" desc="DB Tools" delay={0.7} />
-        <NodeObj x={830} y={300} icon={Globe} title="Search" desc="DuckDuckGo" delay={0.8} />
-        <NodeObj x={830} y={450} icon={Lightning} title="Generator" desc="LLM Stream" delay={0.9} />
+        {/* Distillation path to Soul File */}
+        <motion.path id="fp4" d="M 590 130 L 650 130" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
+          variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
+        
+        {/* Soul file feeds Hybrid Retriever */}
+        <motion.path id="fp5" d="M 730 190 C 730 240, 510 320, 510 390" stroke="url(#ragLineGrad)" strokeWidth="2.5" strokeDasharray="5,5" fill="none" 
+          variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
 
+        {/* Hybrid Retriever to Context Scope & LLM */}
+        <motion.path id="fp6" d="M 590 390 L 730 390" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
+          variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
+        <motion.path id="fp7" d="M 890 390 L 940 260" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
+          variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
+        <motion.path id="fp8" d="M 810 130 C 880 130, 900 200, 940 260" stroke="url(#ragLineGrad)" strokeWidth="2" strokeDasharray="4,4" fill="none" 
+          variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
+
+        {/* Nodes */}
+        <NodeObj x={100} y={260} icon={User} title="User Prompt" desc="Incoming Turn" delay={0.1} accent="#00f5ff" />
+        <NodeObj x={270} y={260} icon={Brain} title="Topic Drift" desc="Cosine < 0.25" delay={0.2} accent="#3b82f6" />
+        <NodeObj x={510} y={130} icon={ArrowsSplit} title="Distillation" desc="Groq Llama-70B" delay={0.35} accent="#c084fc" />
+        <NodeObj x={730} y={130} icon={FileText} title="Soul File" desc="users/{id}.txt" delay={0.5} accent="#10b981" />
+        <NodeObj x={510} y={390} icon={TreeStructure} title="Hybrid Search" desc="BM25 + ChromaDB" delay={0.4} accent="#38bdf8" />
+        <NodeObj x={810} y={390} icon={ShareNetwork} title="Context Scope" desc="Top-K Fused" delay={0.6} accent="#c084fc" />
+        <NodeObj x={940} y={260} icon={Cpu} title="LLM Response" desc="Grounded Stream" delay={0.75} accent="#00f5ff" />
+
+        {/* Pulsing Signal Particles on Paths */}
         {isInView && (
           <>
-            <motion.circle r="4" fill="#fff" filter="url(#glow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 120 300 L 250 300')" }} />
-            <motion.circle r="4" fill="#fff" filter="url(#glow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 390 300 L 500 300')" }} />
-            <motion.circle r="4" fill="#fff" filter="url(#glow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 640 300 C 700 300, 700 150, 760 150')" }} />
-            <motion.circle r="4" fill="#fff" filter="url(#glow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 640 300 L 760 300')" }} />
-            <motion.circle r="4" fill="#fff" filter="url(#glow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 640 300 C 700 300, 700 450, 760 450')" }} />
+            <motion.circle r="5" fill="#00f5ff" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 120 260 L 270 260')" }} />
+            <motion.circle r="5" fill="#c084fc" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 270 260 C 340 260, 340 130, 430 130')" }} />
+            <motion.circle r="5" fill="#38bdf8" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 270 260 C 340 260, 340 390, 430 390')" }} />
+            <motion.circle r="5" fill="#10b981" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 590 130 L 650 130')" }} />
+            <motion.circle r="5" fill="#c084fc" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 590 390 L 730 390')" }} />
+            <motion.circle r="5" fill="#00f5ff" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 890 390 L 940 260')" }} />
           </>
         )}
       </svg>
@@ -208,14 +291,13 @@ const AnimatedWorkflow = () => {
   );
 };
 
-
 export default function Presentation() {
   const canvasRef = useRef(null);
   const scrollRef = useRef(null);
   
   const { scrollYProgress } = useScroll({ container: scrollRef });
-  // Updated total sections to 7 to accommodate the new Features slide
-  const totalSections = 7; 
+  // 9 Total Sections for FileRAG Presentation
+  const totalSections = 9; 
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
@@ -225,13 +307,13 @@ export default function Presentation() {
     const scene = new THREE.Scene();
     
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.set(0, 0, 30); 
+    camera.position.set(0, 0, 28); 
 
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.domElement.setAttribute('role', 'img');
-    renderer.domElement.setAttribute('aria-label', 'Interactive 3D particle background forming shapes related to the slide content.');
+    renderer.domElement.setAttribute('aria-label', 'Interactive 3D particle background for FileRAG Memory Architecture.');
     container.appendChild(renderer.domElement);
 
     let animationFrameId;
@@ -244,19 +326,22 @@ export default function Presentation() {
     });
 
     async function initParticles() {
-      const shape0 = getParticleShapeText("RESHUB");
-      const shape1 = await getParticleShapeIcon(Warning); // Problem
-      const shape2 = await getParticleShapeIcon(FolderLock); // True Isolation
-      const shape3 = await getParticleShapeIcon(ListChecks); // Project Features
-      const shape4 = await getParticleShapeIcon(ShareNetwork); // Architecture
-      const shape5 = await getParticleShapeIcon(Cube); // Tech Stack
-      const shape6 = getParticleShapeText("THANK YOU");
+      // 9 Dedicated Particle Morph States
+      const shape0 = getParticleShapeText("FILERAG", 1.35);           // 0: Title — text
+      const shape1 = await getParticleShapeIcon(Brain, 1.25);          // 1: LLM Memory
+      const shape2 = await getParticleShapeIcon(Warning, 1.25);        // 2: The Problem
+      const shape3 = await getParticleShapeIcon(Shield, 1.25);         // 3: FileRAG Solution (Shield = protection)
+      const shape4 = await getParticleShapeIcon(TreeStructure, 1.25);  // 4: Architecture
+      const shape5 = await getParticleShapeIcon(ArrowsSplit, 1.25);    // 5: Workflow (split/branch)
+      const shape6 = await getParticleShapeIcon(Cube, 1.25);           // 6: Tech Stack
+      const shape7 = await getParticleShapeIcon(CheckCircle, 1.25);    // 7: Conclusion
+      const shape8 = getParticleShapeText("THANK YOU", 0.9);           // 8: Thank You — smaller scale to fit
 
-      shapes = [shape0, shape1, shape2, shape3, shape4, shape5, shape6];
+      shapes = [shape0, shape1, shape2, shape3, shape4, shape5, shape6, shape7, shape8];
 
       maxParticles = 0;
       shapes.forEach(shape => { if (shape.length / 3 > maxParticles) maxParticles = shape.length / 3; });
-      maxParticles = Math.max(maxParticles, 12000); 
+      maxParticles = Math.max(maxParticles, 16000); 
 
       shapes.forEach(shape => {
         const originalLen = shape.length;
@@ -281,11 +366,13 @@ export default function Presentation() {
       
       geometry.setAttribute('position', new THREE.BufferAttribute(initialPositions, 3));
       
+      // High-Luminance Additive Blending Material
       const material = new THREE.PointsMaterial({
-        size: 0.25, 
-        color: 0x00f0ff,
+        size: 0.44, 
+        color: 0x00f5ff,
         transparent: true,
         opacity: 1.0, 
+        blending: THREE.AdditiveBlending,
         depthWrite: false
       });
 
@@ -316,11 +403,10 @@ export default function Presentation() {
       
       let targetPosX = 0;
       if (targetIndexFloat < 1) {
-        targetPosX = easedPhase * offsetRight; // 0 to 1
+        targetPosX = easedPhase * offsetRight;
       } else if (targetIndexFloat >= 1 && targetIndexFloat < totalSections - 2) {
-        targetPosX = offsetRight; // 1, 2, 3, 4 are offset to right
+        targetPosX = offsetRight;
       } else if (targetIndexFloat >= totalSections - 2) {
-        // transitioning from 5 to 6
         targetPosX = offsetRight - ((targetIndexFloat - (totalSections - 2)) * offsetRight);
       }
       
@@ -335,7 +421,7 @@ export default function Presentation() {
         const targetZ = currentShape[i+2] + (nextShape[i+2] - currentShape[i+2]) * easedPhase;
         
         const isSettled = (easedPhase < 0.05 || easedPhase > 0.95);
-        const noiseFactor = isSettled ? 0 : 0.5;
+        const noiseFactor = isSettled ? 0 : 0.45;
         
         const noiseX = Math.sin(clock.elapsedTime * 2 + i) * noiseFactor;
         const noiseY = Math.cos(clock.elapsedTime * 2 + i) * noiseFactor;
@@ -348,8 +434,8 @@ export default function Presentation() {
 
       posAttribute.needsUpdate = true;
 
-      particles.rotation.y = Math.sin(clock.elapsedTime * 0.5) * 0.05;
-      particles.rotation.x = Math.cos(clock.elapsedTime * 0.3) * 0.02;
+      particles.rotation.y = Math.sin(clock.elapsedTime * 0.4) * 0.04;
+      particles.rotation.x = Math.cos(clock.elapsedTime * 0.22) * 0.02;
 
       renderer.render(scene, camera);
       animationFrameId = requestAnimationFrame(renderLoop);
@@ -381,181 +467,403 @@ export default function Presentation() {
     <>
       <div className="pres-scroll-indicator">
         <span>Scroll</span>
-        <i className="ri-arrow-down-line" aria-hidden="true"></i>
       </div>
 
       <div ref={canvasRef} className="pres-bg-canvas" />
       <div className="pres-scrim" style={{ pointerEvents: 'none' }} />
 
       {!isLoaded && (
-        <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', zIndex: 100, color: '#00f0ff' }}>
-          Loading Engine...
+        <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', zIndex: 100, color: '#00f5ff', fontWeight: 700, letterSpacing: '0.05em' }}>
+          INITIALIZING FILERAG VISUAL ENGINE...
         </div>
       )}
 
       <div ref={scrollRef} className="pres-scroll-container">
         
-        {/* SLIDE 0: TITLE */}
+        {/* SLIDE 0: TITLE — particles only, no UI overlay */}
         <ScrollSection scrollYProgress={scrollYProgress} index={0} totalSections={totalSections}>
         </ScrollSection>
 
-        {/* SLIDE 1: BLEED PROBLEM */}
+        {/* SLIDE 1: WHAT IS LLM MEMORY */}
         <ScrollSection scrollYProgress={scrollYProgress} index={1} totalSections={totalSections}>
-          <h2 className="pres-heading">The Bleed Problem</h2>
-          <div className="pres-feature-grid" style={{ marginTop: '1.5rem', gap: '1rem' }}>
-            <div className="pres-feature-card" style={{ padding: '1rem' }}>
-              <Warning className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
-              <div className="pres-feature-text">
-                <h4 style={{ color: '#ef4444', fontSize: '1.1rem' }}>Tangled Context</h4>
-                <p style={{ fontSize: '0.9rem' }}>Global AI memory mixes up unrelated projects.</p>
+          <div className="pres-subheading">Core Concept</div>
+          <h2 className="pres-heading">What is LLM Memory?</h2>
+          <p className="pres-lead-text">
+            LLMs are stateless — every session starts from zero. Memory gives them continuity.
+          </p>
+
+          <div className="pres-cards-grid pres-cards-grid-4">
+            <div className="pres-card">
+              <div className="pres-card-header">
+                <Brain weight="regular" className="pres-card-icon" />
+                <h3 className="pres-card-title">Cognitive Continuity</h3>
               </div>
+              <p className="pres-card-desc">
+                Remembers user identity, projects, and preferences across sessions — not just recent chit-chat.
+              </p>
+              <span className="pres-card-highlight">Persistent mental model</span>
             </div>
-            <div className="pres-feature-card" style={{ padding: '1rem' }}>
-              <Files className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
-              <div className="pres-feature-text">
-                <h4 style={{ color: '#ef4444', fontSize: '1.1rem' }}>Scattered Assets</h4>
-                <p style={{ fontSize: '0.9rem' }}>Notes, files, and tasks scattered across apps.</p>
+
+            <div className="pres-card">
+              <div className="pres-card-header">
+                <User weight="regular" className="pres-card-icon" />
+                <h3 className="pres-card-title">Facts, Not Tokens</h3>
               </div>
+              <p className="pres-card-desc">
+                True memory extracts high-signal facts — tools, OS, goals — not raw transcript dumps.
+              </p>
+              <span className="pres-card-highlight">High-signal distillation</span>
             </div>
-            <div className="pres-feature-card" style={{ padding: '1rem' }}>
-              <AppWindow className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
-              <div className="pres-feature-text">
-                <h4 style={{ color: '#ef4444', fontSize: '1.1rem' }}>App Fatigue</h4>
-                <p style={{ fontSize: '0.9rem' }}>Constant context switching destroys focus.</p>
+
+            <div className="pres-card">
+              <div className="pres-card-header">
+                <FileText weight="regular" className="pres-card-icon" />
+                <h3 className="pres-card-title">Soul File Concept</h3>
               </div>
+              <p className="pres-card-desc">
+                A single human-readable .txt file that stores everything the AI knows about you — only 18 KB.
+              </p>
+              <span className="pres-card-highlight">Plain text, user-owned</span>
             </div>
-            <div className="pres-feature-card" style={{ padding: '1rem' }}>
-              <Robot className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
-              <div className="pres-feature-text">
-                <h4 style={{ color: '#ef4444', fontSize: '1.1rem' }}>Generic Output</h4>
-                <p style={{ fontSize: '0.9rem' }}>Standard AIs lack niche, project-specific depth.</p>
+
+            <div className="pres-card">
+              <div className="pres-card-header">
+                <Database weight="regular" className="pres-card-icon" />
+                <h3 className="pres-card-title">Zero Cloud Dependency</h3>
               </div>
+              <p className="pres-card-desc">
+                No external servers, no monthly fees. Memory lives on disk — fully private, fully local.
+              </p>
+              <span className="pres-card-highlight">Local-first architecture</span>
             </div>
-            <div className="pres-feature-card" style={{ padding: '1rem' }}>
-              <Lightbulb className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
-              <div className="pres-feature-text">
-                <h4 style={{ color: '#ef4444', fontSize: '1.1rem' }}>Lost Ideas</h4>
-                <p style={{ fontSize: '0.9rem' }}>Fleeting thoughts vanish without a scoped workspace.</p>
-              </div>
+          </div>
+
+          <div className="pres-stat-row">
+            <div className="pres-stat-pill">
+              <span className="pres-stat-num">18 KB</span>
+              <span className="pres-stat-label">Soul File @ 1k+ Turns</span>
             </div>
-            <div className="pres-feature-card" style={{ padding: '1rem' }}>
-              <FileText className="pres-feature-icon" weight="regular" color="#ef4444" aria-hidden="true" />
-              <div className="pres-feature-text">
-                <h4 style={{ color: '#ef4444', fontSize: '1.1rem' }}>Tedious Formatting</h4>
-                <p style={{ fontSize: '0.9rem' }}>Hours wasted collating chat logs into documents.</p>
-              </div>
+            <div className="pres-stat-pill">
+              <span className="pres-stat-num">100%</span>
+              <span className="pres-stat-label">Recall Accuracy</span>
+            </div>
+            <div className="pres-stat-pill">
+              <span className="pres-stat-num">240×</span>
+              <span className="pres-stat-label">Smaller than Vector DB</span>
+            </div>
+            <div className="pres-stat-pill">
+              <span className="pres-stat-num">&lt;15ms</span>
+              <span className="pres-stat-label">Retrieval Latency</span>
             </div>
           </div>
         </ScrollSection>
 
-        {/* SLIDE 2: TRUE ISOLATION (Restored to original philosophical features) */}
+        {/* SLIDE 2: THE PROBLEM */}
         <ScrollSection scrollYProgress={scrollYProgress} index={2} totalSections={totalSections}>
-          <h2 className="pres-heading">True Isolation</h2>
-          <div className="pres-feature-grid">
-            <div className="pres-feature-card">
-              <FolderLock className="pres-feature-icon" weight="regular" aria-hidden="true" />
-              <div className="pres-feature-text">
-                <h4>Agentic Folders</h4>
-                <p>Absolute boundaries for every single project.</p>
+          <div className="pres-subheading">System Diagnostic</div>
+          <h2 className="pres-heading">The Memory Crisis</h2>
+          <p className="pres-lead-text">
+            Existing approaches fail hard at scale — they're volatile, bloated, or both.
+          </p>
+
+          <div className="pres-cards-grid pres-cards-grid-3">
+            <div className="pres-card pres-card-danger">
+              <div className="pres-card-header">
+                <Warning weight="regular" className="pres-card-icon" style={{ color: '#ef4444' }} />
+                <h3 className="pres-card-title">In-Memory Dicts</h3>
               </div>
+              <p className="pres-card-desc">
+                Wiped on restart. 0% recall after 500 turns — context window overflow.
+              </p>
+              <span className="pres-card-highlight" style={{ color: '#ef4444' }}>0% @ 500 turns ❌</span>
             </div>
-            <div className="pres-feature-card">
-              <Database className="pres-feature-icon" weight="regular" aria-hidden="true" />
-              <div className="pres-feature-text">
-                <h4>Scored RAG</h4>
-                <p>AI strictly queries data uploaded to that specific folder.</p>
+
+            <div className="pres-card pres-card-danger">
+              <div className="pres-card-header">
+                <ClockCounterClockwise weight="regular" className="pres-card-icon" style={{ color: '#ef4444' }} />
+                <h3 className="pres-card-title">Redis Sliding Windows</h3>
               </div>
+              <p className="pres-card-desc">
+                Old facts silently evicted. User identity buried under recent trivia.
+              </p>
+              <span className="pres-card-highlight" style={{ color: '#ef4444' }}>TTL data loss ❌</span>
             </div>
-            <div className="pres-feature-card">
-              <CheckCircle className="pres-feature-icon" weight="regular" aria-hidden="true" />
-              <div className="pres-feature-text">
-                <h4>Scoped Tasks</h4>
-                <p>To-do lists integrated securely into the workspace.</p>
+
+            <div className="pres-card pres-card-danger">
+              <div className="pres-card-header">
+                <Database weight="regular" className="pres-card-icon" style={{ color: '#ef4444' }} />
+                <h3 className="pres-card-title">Naive Vector DBs</h3>
               </div>
+              <p className="pres-card-desc">
+                4.3 MB at 1k turns → ~4.2 GB at 100k. False-positive matches, 67% accuracy.
+              </p>
+              <span className="pres-card-highlight" style={{ color: '#f59e0b' }}>67% accuracy ⚠️</span>
             </div>
-            <div className="pres-feature-card">
-              <Brain className="pres-feature-icon" weight="regular" aria-hidden="true" />
-              <div className="pres-feature-text">
-                <h4>Soul Memory</h4>
-                <p>The AI distills background preferences automatically.</p>
-              </div>
+          </div>
+
+          <div className="pres-compare-row">
+            <div className="pres-compare-cell pres-compare-bad">
+              <span className="pres-compare-label">In-Memory Dict</span>
+              <span className="pres-compare-val">0% recall</span>
+            </div>
+            <div className="pres-compare-cell pres-compare-bad">
+              <span className="pres-compare-label">Redis Cache</span>
+              <span className="pres-compare-val">0% recall</span>
+            </div>
+            <div className="pres-compare-cell pres-compare-warn">
+              <span className="pres-compare-label">Vector DB</span>
+              <span className="pres-compare-val">67% recall</span>
+            </div>
+            <div className="pres-compare-cell pres-compare-good">
+              <span className="pres-compare-label">FileRAG</span>
+              <span className="pres-compare-val">100% recall ✓</span>
             </div>
           </div>
         </ScrollSection>
 
+        {/* SLIDE 3: HOW FILERAG SOLVES IT */}
         <ScrollSection scrollYProgress={scrollYProgress} index={3} totalSections={totalSections}>
-          <h2 className="pres-heading">Workspace Features</h2>
-          <div className="pres-tech-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: '1.5rem', marginTop: '2rem' }}>
-            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
-              <Folders weight="regular" className="pres-tech-icon" color="#9333ea" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Multiple Project<br/>Handling</div>
+          <div className="pres-subheading">Core Innovation</div>
+          <h2 className="pres-heading">How FileRAG Solves It</h2>
+          <p className="pres-lead-text">
+            Conversations distilled into a compact <strong>.txt soul file</strong> — then retrieved with hybrid search.
+          </p>
+
+          <div className="pres-cards-grid">
+            <div className="pres-card pres-card-success">
+              <div className="pres-card-header">
+                <ArrowsSplit weight="regular" className="pres-card-icon" style={{ color: '#10b981' }} />
+                <h3 className="pres-card-title">Topic-Drift Distillation</h3>
+              </div>
+              <p className="pres-card-desc">
+                Cosine similarity monitored every turn. Drops below 0.25 → distillation fires immediately.
+              </p>
+              <span className="pres-card-highlight" style={{ color: '#10b981' }}>Drift threshold: 0.25</span>
             </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
-              <ClockCounterClockwise weight="regular" className="pres-tech-icon" color="#3b82f6" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Sessions &<br/>History</div>
+
+            <div className="pres-card pres-card-success">
+              <div className="pres-card-header">
+                <ListChecks weight="regular" className="pres-card-icon" style={{ color: '#10b981' }} />
+                <h3 className="pres-card-title">92% Deduplication</h3>
+              </div>
+              <p className="pres-card-desc">
+                Near-duplicate chunks rejected at &gt;92% similarity. Keeps the file at 18 KB over 1k+ turns.
+              </p>
+              <span className="pres-card-highlight" style={{ color: '#10b981' }}>18 KB after 1000 turns</span>
             </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
-              <ListChecks weight="regular" className="pres-tech-icon" color="#00f0ff" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Automated<br/>To-Do Lists</div>
+
+            <div className="pres-card pres-card-success">
+              <div className="pres-card-header">
+                <TreeStructure weight="regular" className="pres-card-icon" style={{ color: '#10b981' }} />
+                <h3 className="pres-card-title">Hybrid BM25 + Vector</h3>
+              </div>
+              <p className="pres-card-desc">
+                BM25Okapi for exact keywords + ChromaDB cosine for semantic meaning. Best of both.
+              </p>
+              <span className="pres-card-highlight" style={{ color: '#10b981' }}>Fused Top-K retrieval</span>
             </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
-              <Notepad weight="regular" className="pres-tech-icon" color="#61dafb" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Integrated<br/>Notes</div>
+
+            <div className="pres-card pres-card-success">
+              <div className="pres-card-header">
+                <Shield weight="regular" className="pres-card-icon" style={{ color: '#10b981' }} />
+                <h3 className="pres-card-title">Crash Interceptor</h3>
+              </div>
+              <p className="pres-card-desc">
+                SIGINT/SIGTERM caught — emergency distillation before exit. Zero memory ever lost.
+              </p>
+              <span className="pres-card-highlight" style={{ color: '#10b981' }}>Zero memory loss</span>
             </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
-              <DownloadSimple weight="regular" className="pres-tech-icon" color="#f28b25" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Generating<br/>Summaries</div>
+          </div>
+
+          <div className="pres-stat-row">
+            <div className="pres-stat-pill pres-stat-pill-green">
+              <span className="pres-stat-num">18 KB</span>
+              <span className="pres-stat-label">vs 4,338 KB Vector DB</span>
             </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
-              <Robot weight="regular" className="pres-tech-icon" color="#009688" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Personalized<br/>RAG Q&A</div>
+            <div className="pres-stat-pill pres-stat-pill-green">
+              <span className="pres-stat-num">100%</span>
+              <span className="pres-stat-label">Recall @ 1000 Turns</span>
+            </div>
+            <div className="pres-stat-pill pres-stat-pill-green">
+              <span className="pres-stat-num">Zero</span>
+              <span className="pres-stat-label">Cloud Infrastructure</span>
             </div>
           </div>
         </ScrollSection>
 
         {/* SLIDE 4: ARCHITECTURE */}
         <ScrollSection scrollYProgress={scrollYProgress} index={4} totalSections={totalSections} fullWidth={true}>
-          <h2 className="pres-heading" style={{ textAlign: 'center', marginBottom: '0' }}>Agent Architecture</h2>
-          <AnimatedWorkflow />
+          <div style={{ textAlign: 'center', marginBottom: '0.25rem' }}>
+            <div className="pres-subheading" style={{ justifyContent: 'center' }}>System Topology</div>
+            <h2 className="pres-heading" style={{ margin: '0 auto' }}>FileRAG Architecture</h2>
+          </div>
+          <FileRagArchitectureDiagram />
         </ScrollSection>
 
-        {/* SLIDE 5: TECH STACK */}
-        <ScrollSection scrollYProgress={scrollYProgress} index={5} totalSections={totalSections}>
-          <h2 className="pres-heading">The Tech Stack</h2>
-          <div className="pres-tech-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: '1.5rem', marginTop: '2rem' }}>
-            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
-              <Atom weight="regular" className="pres-tech-icon" color="#61dafb" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>React + Vite</div>
+        {/* SLIDE 5: WORKFLOW */}
+        <ScrollSection scrollYProgress={scrollYProgress} index={5} totalSections={totalSections} fullWidth={true}>
+          <div className="pres-subheading">Execution Lifecycle</div>
+          <h2 className="pres-heading">How It Runs</h2>
+          <p className="pres-lead-text">
+            4 deterministic stages on every turn — no hallucinated personal facts.
+          </p>
+
+          <div className="pres-steps-container">
+            <div className="pres-step-box">
+              <span className="pres-step-num">Step 01</span>
+              <h4 className="pres-step-heading">Topic Drift Check</h4>
+              <p className="pres-step-text">
+                Embed input via all-MiniLM-L6-v2. Compare cosine vs. trailing 4 turns. &lt; 0.25 → distill now.
+              </p>
+              <span className="pres-step-metric">&lt; 15ms</span>
             </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
-              <Cube weight="regular" className="pres-tech-icon" color="#00f0ff" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Three.js</div>
+
+            <div className="pres-step-box">
+              <span className="pres-step-num">Step 02</span>
+              <h4 className="pres-step-heading">Hybrid Retrieval</h4>
+              <p className="pres-step-text">
+                BM25 scores keywords (threshold 0.5) in parallel with ChromaDB semantic search (threshold 0.25). Top-K fused.
+              </p>
+              <span className="pres-step-metric">Top-K fused</span>
             </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
-              <Lightning weight="regular" className="pres-tech-icon" color="#009688" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>FastAPI</div>
+
+            <div className="pres-step-box">
+              <span className="pres-step-num">Step 03</span>
+              <h4 className="pres-step-heading">Grounded Generation</h4>
+              <p className="pres-step-text">
+                Retrieved memories injected with guardrails: "Use memory ONLY when relevant. Never force facts."
+              </p>
+              <span className="pres-step-metric">Groq Llama 3.3 70B</span>
             </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
-              <ShareNetwork weight="regular" className="pres-tech-icon" color="#f28b25" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>LangGraph</div>
-            </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
-              <Cpu weight="regular" className="pres-tech-icon" color="#ffffff" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Groq API</div>
-            </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
-              <Database weight="regular" className="pres-tech-icon" color="#f58220" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>ChromaDB</div>
-            </div>
-            <div className="pres-tech-card" style={{ gap: '0.5rem', padding: '1.2rem' }}>
-              <Fire weight="regular" className="pres-tech-icon" color="#ffca28" aria-hidden="true" />
-              <div className="pres-tech-name" style={{ textAlign: 'center', fontSize: '1rem' }}>Firebase Auth</div>
+
+            <div className="pres-step-box">
+              <span className="pres-step-num">Step 04</span>
+              <h4 className="pres-step-heading">Buffer & Distil</h4>
+              <p className="pres-step-text">
+                Turn appended to disk buffer. Every 5 turns (or on shutdown), Groq distils to .txt + syncs ChromaDB.
+              </p>
+              <span className="pres-step-metric">Soul file ✓</span>
             </div>
           </div>
         </ScrollSection>
 
-        {/* SLIDE 6: THANK YOU */}
+        {/* SLIDE 6: TECH STACK */}
         <ScrollSection scrollYProgress={scrollYProgress} index={6} totalSections={totalSections}>
+          <div className="pres-subheading">Engineering Foundation</div>
+          <h2 className="pres-heading">The Tech Stack</h2>
+          <p className="pres-lead-text">
+            Lightweight, open-source, local-first. No cloud databases. No Docker.
+          </p>
+
+          <div className="pres-tech-grid pres-tech-grid-5">
+            <div className="pres-tech-card">
+              <Cpu weight="regular" className="pres-tech-icon" style={{ color: '#00f5ff' }} aria-hidden="true" />
+              <div className="pres-tech-name">Groq API</div>
+              <div className="pres-tech-role">Llama-3.3-70B inference</div>
+            </div>
+
+            <div className="pres-tech-card">
+              <Brain weight="regular" className="pres-tech-icon" style={{ color: '#c084fc' }} aria-hidden="true" />
+              <div className="pres-tech-name">SentenceTransformers</div>
+              <div className="pres-tech-role">all-MiniLM-L6-v2</div>
+            </div>
+
+            <div className="pres-tech-card">
+              <ListChecks weight="regular" className="pres-tech-icon" style={{ color: '#38bdf8' }} aria-hidden="true" />
+              <div className="pres-tech-name">Rank-BM25</div>
+              <div className="pres-tech-role">Okapi BM25 lexical</div>
+            </div>
+
+            <div className="pres-tech-card">
+              <Database weight="regular" className="pres-tech-icon" style={{ color: '#f59e0b' }} aria-hidden="true" />
+              <div className="pres-tech-name">ChromaDB</div>
+              <div className="pres-tech-role">Local HNSW vector store</div>
+            </div>
+
+            <div className="pres-tech-card">
+              <Lightning weight="regular" className="pres-tech-icon" style={{ color: '#eab308' }} aria-hidden="true" />
+              <div className="pres-tech-name">Python 3.12 + UV</div>
+              <div className="pres-tech-role">Ultra-fast runtime</div>
+            </div>
+          </div>
+        </ScrollSection>
+
+        {/* SLIDE 7: CONCLUSION */}
+        <ScrollSection scrollYProgress={scrollYProgress} index={7} totalSections={totalSections}>
+          <div className="pres-subheading">Empirical Verdict</div>
+          <h2 className="pres-heading">Benchmark Results</h2>
+          <p className="pres-lead-text">
+            FileRAG outperforms all baselines on accuracy, storage, and sovereignty.
+          </p>
+
+          <div className="pres-verdict-grid">
+            <div className="pres-metric-card">
+              <div className="pres-metric-number">100%</div>
+              <div className="pres-metric-title">Recall @ 1,000+ Turns</div>
+              <div className="pres-metric-detail">
+                Dict & Redis: 0% after 500 turns. Vector DB: 67%. FileRAG: 100%.
+              </div>
+            </div>
+
+            <div className="pres-metric-card">
+              <div className="pres-metric-number">240×</div>
+              <div className="pres-metric-title">Storage Compression</div>
+              <div className="pres-metric-detail">
+                18 KB soul file vs 4,338 KB raw vector DB at 1k turns.
+              </div>
+            </div>
+
+            <div className="pres-metric-card">
+              <div className="pres-metric-number">Zero</div>
+              <div className="pres-metric-title">Infrastructure</div>
+              <div className="pres-metric-detail">
+                No Docker. No Redis. No cloud fees. Plain text — user owned.
+              </div>
+            </div>
+          </div>
+
+          <div className="pres-table-wrapper">
+            <table className="pres-table">
+              <thead>
+                <tr>
+                  <th>Architecture</th>
+                  <th>Storage (1k turns)</th>
+                  <th>Accuracy (1k turns)</th>
+                  <th>Data Ownership</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>In-Memory Dict</td>
+                  <td>69 KB (lost on reboot)</td>
+                  <td style={{ color: '#ef4444' }}>0% ❌</td>
+                  <td>Ephemeral</td>
+                </tr>
+                <tr>
+                  <td>Redis Cache</td>
+                  <td>67 KB (TTL truncated)</td>
+                  <td style={{ color: '#ef4444' }}>0% ❌</td>
+                  <td>Redis Server</td>
+                </tr>
+                <tr>
+                  <td>Vector DB Only</td>
+                  <td>4,338 KB (bloated)</td>
+                  <td style={{ color: '#f59e0b' }}>67% ⚠️</td>
+                  <td>Database Cluster</td>
+                </tr>
+                <tr className="highlight-row">
+                  <td style={{ color: '#00f5ff' }}>FileRAG (Ours)</td>
+                  <td style={{ color: '#10b981' }}>18 KB (.txt)</td>
+                  <td style={{ color: '#10b981' }}>100% ✓</td>
+                  <td style={{ color: '#00f5ff' }}>User Owned</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </ScrollSection>
+
+        {/* SLIDE 8: THANK YOU — particle animation only */}
+        <ScrollSection scrollYProgress={scrollYProgress} index={8} totalSections={totalSections}>
         </ScrollSection>
 
       </div>
