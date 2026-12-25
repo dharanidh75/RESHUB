@@ -7,14 +7,15 @@ scheduled distillation, and hybrid (BM25 + Semantic) retrieval.
 """
 
 import os
-import json
+import logging
+from settings import MEMORY_PATH, USERS_PATH
 
-from dotenv import load_dotenv
+from settings import MODEL, GROQ_KEY
 from rank_bm25 import BM25Okapi
 import chromadb
 from agents.prompts import MEMORY_DISTILL_PROMPT
 
-load_dotenv()
+
 
 # Constants
 TOP_K = 3
@@ -22,8 +23,8 @@ BM25_THRESHOLD = 0.5
 SEMANTIC_THRESHOLD = 0.25
 
 # Base directory for user memory folders
-BASE_USERS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "users"))
-os.makedirs(BASE_USERS_DIR, exist_ok=True)
+BASE_USERS_DIR = USERS_PATH
+
 
 # Shared embedding model instance
 _embedder = None
@@ -39,17 +40,17 @@ _chroma_memory = None
 def get_chroma_memory_client():
     global _chroma_memory
     if _chroma_memory is None:
-        db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "chroma_memory_db"))
+        db_path = str(MEMORY_PATH)
         _chroma_memory = chromadb.PersistentClient(path=db_path)
     return _chroma_memory
 
 
 class UserMemory:
-    def __init__(self, user_unique_id: str, groq_client=None, model_name: str = "openai/gpt-oss-20b"):
+    def __init__(self, user_unique_id: str, groq_client=None, model_name: str = MODEL):
         self.user_id = user_unique_id
         if not groq_client:
             from groq import Groq
-            self.groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+            self.groq_client = Groq(api_key=GROQ_KEY)
         else:
             self.groq_client = groq_client
         self.model_name = model_name
@@ -104,11 +105,11 @@ class UserMemory:
     def run_distillation(self, buf: list, turn_range: str, reason: str = "scheduled"):
         if not buf:
             return
-        print(f"\n[Memory] Distilling ({reason})...")
+        logging.info("memory_distillation_start")
         summary = self.distill(buf)
         self.append_soul(summary, turn_range)
         self.sync_vector_store()
-        print("[Memory] Soul file updated ✓")
+        logging.info("memory_distillation_complete")
 
     def hybrid_retrieve(self, query: str) -> str:
         chunks = self.get_chunks()

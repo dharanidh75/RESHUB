@@ -4,17 +4,16 @@ ResHub LangGraph Backend — agents/classifier.py
 Handles intent classification, routing, and tool call extraction.
 """
 
-import os
 import json
-from dotenv import load_dotenv
+from settings import MODEL, GROQ_KEY
 from groq import Groq
 from agents.prompts import SYSTEM_PROMPT
 
-load_dotenv()
+
 
 # Groq Client & Model Config
-_groq = Groq(api_key=os.getenv("GROQ_API_KEY"))
-MODEL = "openai/gpt-oss-20b"
+_groq = Groq(api_key=GROQ_KEY)
+
 
 # ─── TOOL DEFINITIONS ──────────────────────────────────────────
 

@@ -1,9 +1,7 @@
 import chromadb
 
-import os
-from dotenv import load_dotenv
-
-load_dotenv()
+import logging
+from settings import CHROMA_KEY, CHROMA_TENANT, CHROMA_DATABASE, CHROMA_PATH
 
 _embedding_fn = None
 
@@ -30,9 +28,9 @@ def _get_client():
     if _client is not None:
         return _client
 
-    api_key  = os.getenv("CHROMA_API_KEY")
-    tenant   = os.getenv("CHROMA_TENANT")
-    database = os.getenv("CHROMA_DATABASE")
+    api_key  = CHROMA_KEY
+    tenant   = CHROMA_TENANT
+    database = CHROMA_DATABASE
 
     if api_key:
         _client = chromadb.HttpClient(
@@ -42,13 +40,9 @@ def _get_client():
             database=database,
             headers={"x-chroma-token": api_key},
         )
-        print("[ChromaDB] Using Chroma Cloud")
+        logging.info("chroma_cloud_connected")
     else:
-        default_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "chroma_data")
-        chroma_path = os.path.abspath(os.getenv("CHROMA_PATH", default_path))
-        _client = chromadb.PersistentClient(path=chroma_path)
-        print(f"[ChromaDB] Using local store at {chroma_path}")
-
+        _client = chromadb.PersistentClient(path=str(CHROMA_PATH))
     return _client
 
 
@@ -64,29 +58,24 @@ def get_collection(folder_id: int):
             embedding_function=get_embedding_fn(),
         )
     except Exception as e:
-        print(f"[ChromaDB] get_or_create with embedding_fn failed ({e}), retrying without it")
+        logging.warning("chroma_embedding_fallback error=%s", type(e).__name__)
         return _get_client().get_or_create_collection(name=name)
-
-
-def delete_collection(folder_id: int):
-    try:
-        _get_client().delete_collection(name=_collection_name(folder_id))
-    except Exception:
-        pass
 
 
 def add_documents(folder_id: int, docs: list[str], metadatas: list[dict], ids: list[str]):
     collection = get_collection(folder_id)
     collection.upsert(documents=docs, metadatas=metadatas, ids=ids)
-    print(f"[ChromaDB] Added {len(docs)} chunks to {_collection_name(folder_id)}")
+    logging.info("chunks_upserted count=%d", len(docs))
 
 
-def query_documents(folder_id: int, query: str, n_results: int = 5) -> list[str]:
+def query_documents(folder_id: int, query: str, n_results: int = 5, *, resource_ids) -> list[str]:
+    if not resource_ids:
+        return []
+    from rag.evidence import active_filter
     from rag.retrieval import retrieve
-    import logging
     try:
         return retrieve(get_collection(folder_id), lambda texts: get_embedding_fn()(texts),
-                        query, n_results)
+                        query, n_results, where=active_filter(resource_ids))
     except Exception:
         logging.exception("Retrieval failed for folder %s", folder_id)
         return []

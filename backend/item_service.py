@@ -41,3 +41,23 @@ class ItemService:
                              target_type=self.model.__name__.lower(), target_id=item.id,
                              payload_snapshot=snapshot))
         item.deleted_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    def create_one(self, **fields):
+        with transaction(self.db):
+            return self.snapshot(self.create(**fields))
+
+    def update_one(self, item, fields):
+        with transaction(self.db):
+            self.update(item, fields)
+            return self.snapshot(item)
+
+    def delete_one(self, item, owner):
+        with transaction(self.db):
+            self.delete(item, owner)
+
+    def snapshot(self, row):
+        result = dict(id=row.id, created_at=str(row.created_at))
+        if self.model is Note:
+            return dict(result, title=row.title, content=row.content, updated_at=str(row.updated_at))
+        return dict(result, text=row.text, completed=row.completed,
+                    deadline=str(row.deadline) if row.deadline else None)

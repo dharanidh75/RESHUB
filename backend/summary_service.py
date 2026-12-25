@@ -8,6 +8,7 @@ from folder_repository import resource_headers, lock_folder
 from folder_service import FolderService, MissingFolder
 from item_service import ItemService
 from transactions import transaction
+from rag.evidence import excerpts as active_excerpts
 
 
 def generate_summary(db, owner: int, folder_id: int, collection_for, client, model: str) -> dict:
@@ -17,7 +18,7 @@ def generate_summary(db, owner: int, folder_id: int, collection_for, client, mod
     rows = notes.list_items()
     excerpts = []
     if any(r.indexed for r in resources):
-        excerpts = collection_for(folder_id).get(limit=16, include=["documents"]).get("documents") or []
+        excerpts = active_excerpts(db, owner, folder_id, collection_for, 16)
     if not rows and not excerpts:
         return {"status": "empty", "message": "Add notes or wait for searchable resources first."}
 

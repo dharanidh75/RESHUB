@@ -16,7 +16,7 @@ def label(meta):
     return f"[{source}, chunk {meta.get('chunk', 0) + 1}]"
 
 
-def retrieve(collection, embed, query, limit):
+def retrieve(collection, embed, query, limit, *, where=None):
     count = collection.count()
     if not count or limit < 1:
         return []
@@ -24,7 +24,7 @@ def retrieve(collection, embed, query, limit):
     hits = {}
     keywords = terms(query)
     try:
-        result = collection.query(query_embeddings=embed([query]), n_results=size,
+        result = collection.query(where=where, query_embeddings=embed([query]), n_results=size,
                                   include=["documents", "metadatas"])
         for rank, (key, doc, meta) in enumerate(zip(result["ids"][0], result["documents"][0],
                                                      result["metadatas"][0])):
@@ -36,7 +36,7 @@ def retrieve(collection, embed, query, limit):
         variants = sorted({v for w in words for v in (w, w.upper(), w.title())})
         clauses = [{"$contains": v} for v in variants]
         try:
-            result = collection.get(where_document={"$or": clauses} if len(clauses) > 1 else clauses[0],
+            result = collection.get(where=where, where_document={"$or": clauses} if len(clauses) > 1 else clauses[0],
                                     limit=size, include=["documents", "metadatas"])
             for key, doc, meta in zip(result["ids"], result["documents"], result["metadatas"]):
                 hits.setdefault(key, (doc, meta or {}, 0))

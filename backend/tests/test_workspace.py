@@ -1,0 +1,173 @@
+"""Offline HTTP and persistence checks. No provider or network calls."""
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import time
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from PIL import Image
+from sqlalchemy import create_engine, inspect
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+with patch("sqlalchemy.create_engine", return_value=create_engine("sqlite://")):
+    from database import Base, Folder, User, Resource, get_db
+    from auth import verified_claims
+    from api_errors import register_errors
+    from bootstrap import check_schema
+    from document_renderers import _make_docx, _make_pdf, _make_ppt, _make_spreadsheet
+    from document_service import prepare_document
+    from errors import ServiceError
+    from folder_service import FolderService
+    from rag.evidence import excerpts
+    from resource_service import ResourceService
+    from routers import auth_router, resources, drive_router
+    from storage import ResourceStorage
+    from user_service import delete_account, resolve_user
+
+
+class WorkspaceTests(TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+        self.addCleanup(self.engine.dispose)
+        Base.metadata.create_all(self.engine)
+        self.db = Session(self.engine)
+        self.addCleanup(self.db.close)
+        self.user = User(id=1, firebase_uid="one", unique_id="uid", email="jd@example.org", username="JD")
+        self.db.add_all([self.user, Folder(id=1, name="A & B", user_id=1),
+                         Folder(id=2, name="Second", user_id=1), Folder(id=3, name="Private", user_id=2)])
+        self.db.commit()
+        self.files = ResourceStorage(self.root)
+        self.service = ResourceService(self.db, 1, 1, self.files)
+        app = FastAPI()
+        register_errors(app)
+        app.dependency_overrides[get_db] = lambda: self.db
+        app.dependency_overrides[verified_claims] = lambda: {"uid": "one"}
+        app.dependency_overrides[resources.local_storage] = lambda: self.files
+        for module in (auth_router, resources, drive_router):
+            app.include_router(module.router)
+        self.client = TestClient(app)
+        self.addCleanup(self.client.close)
+
+    def test_repeat_name_and_scope(self):
+        url = "/folders/1/resources/"
+        with patch.object(resources, "index_resource") as index:
+            for i in range(3):
+                response = self.client.post(url, files={"file": ("notes.txt", f"Sample text {i}")})
+                self.assertEqual(response.status_code, 201, response.text)
+                self.assertFalse(response.json()["indexed"])
+            self.assertEqual(index.call_count, 3)
+        for i in range(3):
+            self.assertEqual(self.client.get(f"{url}{i+1}/serve/").text, f"Sample text {i}")
+        self.assertEqual(self.client.get("/folders/2/resources/1/serve/").status_code, 404)
+        self.assertEqual(self.client.get("/folders/3/resources/").status_code, 404)
+
+    def test_failed_upload(self):
+        with patch.object(self.db, "commit", side_effect=RuntimeError("abort")):
+            with self.assertRaises(RuntimeError):
+                self.service.upload("paper.txt", BytesIO(b"test paper"))
+        self.assertEqual(self.service.list(), [])
+        self.assertFalse(list(self.root.rglob("*.txt")))
+
+    def test_invalid_file(self):
+        response = self.client.post("/folders/1/resources/", files={"file": ("wrong.pdf", b"text only")})
+        self.assertEqual(response.status_code, 415)
+
+    def test_undo_and_evidence(self):
+        item = self.service.upload("paper.txt", BytesIO(b"paper content"))
+        self.db.get(Resource, item.id).indexed = True
+        self.db.commit()
+        collection = Mock()
+        collection.return_value.get.return_value = {"documents": ["paper content"]}
+        self.assertTrue(excerpts(self.db, 1, 1, collection, 5))
+        self.assertEqual(collection.return_value.get.call_args.kwargs["where"], {"resource_id":{"$in":[item.id]}})
+        self.service.delete(item.id)
+        self.assertFalse(excerpts(self.db, 1, 1, collection, 5))
+        tasks = Mock()
+        FolderService(self.db, 1).undo(tasks)
+        self.assertEqual(self.service.download(item.id)[0].read_bytes(), b"paper content")
+        tasks.add_task.assert_called_once()
+        self.assertFalse(excerpts(self.db, 1, 1, collection, 5))
+
+    def test_drive(self):
+        body = dict(name="a", external_id="id", url="https://drive.google.com/sample", mime_type="text/plain")
+        url = "/folders/1/drive-files"
+        self.assertEqual(self.client.post(url, json=body).status_code, 200)
+        self.assertEqual(len(self.client.get(url).json()), 1)
+        self.assertEqual(self.client.delete("/folders/2/drive-files/1").status_code, 404)
+        self.assertEqual(self.client.delete(url+"/1").status_code, 200)
+        self.assertEqual(self.client.get(url).json(), [])
+
+    def test_identity_conflict(self):
+        with self.assertRaises(ServiceError):
+            resolve_user(self.db, {"uid":"other","email":self.user.email})
+        self.assertEqual(self.user.firebase_uid, "one")
+
+    def test_reauthentication_and_provider_failure(self):
+        provider = Mock(side_effect=RuntimeError("offline"))
+        with self.assertRaises(ServiceError):
+            delete_account(self.db, self.user, {"uid":"one","auth_time":0}, provider)
+        provider.assert_not_called()
+        with self.assertRaises(ServiceError):
+            delete_account(self.db, self.user, {"uid":"one","auth_time":time()}, provider)
+        provider.assert_called_once()
+        self.assertIsNotNone(self.db.get(User, 1))
+
+    def test_avatar_and_profile(self):
+        with patch("user_service.PROFILE_ROOT", self.root):
+            self.assertEqual(self.client.put("/auth/me", json={"name":"JD2"}).json()["name"],"JD2")
+            url = "/auth/profile-pic"
+            self.assertEqual(self.client.post(url, files={"file":("a.png",b"oops")}).status_code,400)
+            buf = BytesIO()
+            Image.new("RGB", (5,5)).save(buf, "JPEG")
+            self.assertEqual(self.client.post(url,files={"file":("a.jpg",buf.getvalue())}).status_code,200)
+            self.assertTrue(self.client.get(url+"/1").content.startswith(b"\x89PNG"))
+            self.assertEqual(self.client.delete(url).status_code,200)
+
+    def test_export(self):
+        folder, notes, content = prepare_document(self.db, 1, 1, "pdf", Mock(), lambda _: "A < B")
+        self.assertTrue(_make_pdf(folder, notes, content).read().startswith(b"%PDF"))
+        self.assertTrue(_make_docx(folder, notes, content).read().startswith(b"PK"))
+        self.assertTrue(_make_ppt(folder, "SLIDE: Sample\n- Text").read().startswith(b"PK"))
+        self.assertTrue(_make_spreadsheet(folder, "Name | Value\nA | 2").read().startswith(b"PK"))
+
+    def test_schema_check_is_read_only(self):
+        check_schema(self.engine, Base.metadata)
+        empty = create_engine("sqlite://")
+        self.addCleanup(empty.dispose)
+        with self.assertRaises(RuntimeError):
+            check_schema(empty, Base.metadata)
+        self.assertFalse(inspect(empty).get_table_names())
+
+    def test_legacy_identity_without_memory_id(self):
+        self.user.unique_id = None
+        self.db.commit()
+        first = resolve_user(self.db, {"uid":"one"}).unique_id
+        self.assertTrue(first)
+        self.assertEqual(first, resolve_user(self.db, {"uid":"one"}).unique_id)
+
+    def test_both_retrieval_paths_filter_deleted_resources(self):
+        from rag.retrieval import retrieve
+        store = Mock()
+        store.count.return_value = 2
+        store.query.return_value = dict(ids=[[]], documents=[[]], metadatas=[[]])
+        store.get.return_value = dict(ids=[], documents=[], metadatas=[])
+        where = {"resource_id": {"$in": [4]}}
+        self.assertEqual(retrieve(store, Mock(), "evidence", 1, where=where), [])
+        self.assertEqual(store.query.call_args.kwargs["where"], where)
+        self.assertEqual(store.get.call_args.kwargs["where"], where)
+
+    def test_item_tool_scope_and_exact_match(self):
+        from agents.item_tools import item_tool
+        def run(action, name, owner=1):
+            return item_tool(action, {"todo_name": name}, self.db, 1, owner)["status"]
+        self.assertEqual(run("create_todo", "Read notes", 2), "error")
+        self.assertEqual(run("create_todo", "Read notes"), "success")
+        self.assertEqual(run("delete_todo", "Read"), "ambiguous")
+        self.assertEqual(run("delete_todo", "Read notes"), "success")

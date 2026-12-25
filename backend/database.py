@@ -2,12 +2,7 @@ from sqlalchemy import create_engine, Column, Integer, String, Boolean, Text, Da
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 from datetime import datetime
-import os
-from dotenv import load_dotenv
-
-load_dotenv()
-
-DATABASE_URL = os.getenv("DATABASE_URL")
+from settings import DATABASE_URL
 
 connect_args = {
     "connect_timeout": 10,
@@ -150,20 +145,12 @@ class AuditLog(Base):
     folder = relationship("Folder")
 
 def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    except Exception:
+    with SessionLocal() as db:
         try:
+            yield db
+        except Exception:
             db.rollback()
-        except Exception:
-            pass
-        raise
-    finally:
-        try:
-            db.close()
-        except Exception:
-            pass  # swallow connection-reset errors on close
+            raise
 
 
 def create_tables():

@@ -5,12 +5,12 @@ logger = logging.getLogger(__name__)
 
 
 def enqueue_restore(db, tasks, item, kind):
-    from database import Resource
 
     if kind == "resource":
         resources = [item]
     elif kind == "folder":
-        resources = db.query(Resource).filter_by(folder_id=item.id, deleted_at=None).all()
+        from resource_repository import restore_resources
+        resources = restore_resources(db, item.id)
     else:
         return
     for resource in resources:
@@ -19,19 +19,18 @@ def enqueue_restore(db, tasks, item, kind):
 
 
 def index_resource(resource_id):
-    from database import Folder, Resource, SessionLocal
+    from database import SessionLocal
+    from resource_repository import indexing_target
+    from transactions import transaction
 
-    with SessionLocal() as db:
-        resource = db.query(Resource).join(Folder).filter(
-            Resource.id == resource_id, Resource.deleted_at.is_(None),
-            Folder.deleted_at.is_(None)
-        ).first()
+    with SessionLocal() as db, transaction(db):
+        resource = indexing_target(db, resource_id)
         if resource is None:
             return
         try:
             from rag.indexer import index_file
             resource.indexed = index_file(resource.filepath, resource.folder_id, resource.id)
         except Exception:
-            logger.exception("Indexing resource %s failed", resource_id)
+            logger.error("index_failed resource_id=%s", resource_id)
             resource.indexed = None
-        db.commit()
+

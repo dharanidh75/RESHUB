@@ -1,0 +1,87 @@
+from pathlib import Path
+from typing import BinaryIO
+from sqlalchemy.orm import Session
+
+from database import AuditLog, Resource, ExternalResource
+from errors import ServiceError
+from folder_repository import find_folder, lock_folder
+from folder_service import utc_now
+from resource_schemas import ResourceView, DriveView, DriveFileLink
+from storage import ResourceStorage
+from transactions import transaction
+import resource_repository as repo
+
+
+def view(row: Resource):
+    return ResourceView(id=row.id, filename=row.filename, indexed=row.indexed, uploaded_at=str(row.uploaded_at))
+
+
+class ResourceService:
+    def __init__(self, db: Session, owner: int, folder_id: int, storage: ResourceStorage):
+        self.db, self.owner, self.folder_id, self.storage = db, owner, folder_id, storage
+
+    def authorize(self, *, lock=False):
+        folder = (lock_folder(self.db, self.owner, self.folder_id) if lock
+                  else find_folder(self.db, self.folder_id, self.owner))
+        if not folder:
+            raise ServiceError(404, "Folder not found")
+
+    def list(self):
+        self.authorize()
+        return [view(row) for row in repo.resources(self.db, self.folder_id)]
+
+    def upload(self, filename: str, stream: BinaryIO):
+        self.authorize()
+        name, path = self.storage.store(self.folder_id, filename, stream)
+        try:
+            with transaction(self.db):
+                self.authorize(lock=True)
+                row = Resource(filename=name, filepath=str(path), folder_id=self.folder_id)
+                self.db.add(row)
+                self.db.flush()
+                return view(row)
+        except Exception:
+            self.storage.discard(path)
+            raise
+
+    def download(self, resource_id: int):
+        self.authorize()
+        row = repo.resource(self.db, self.folder_id, resource_id)
+        if not row:
+            raise ServiceError(404, "Resource not found")
+        path = self.storage.checked(self.folder_id, Path(row.filepath))
+        if not path.is_file():
+            raise ServiceError(404, "File not found on disk")
+        return path, row.filename
+
+    def delete(self, resource_id: int):
+        # Retain bytes and vectors for undo. Reads filter on active SQL records.
+        with transaction(self.db):
+            self.authorize(lock=True)
+            row = repo.resource(self.db, self.folder_id, resource_id, lock=True)
+            if not row:
+                raise ServiceError(404, "Resource not found")
+            self.db.add(AuditLog(user_id=self.owner, folder_id=self.folder_id,
+                                 action="delete", target_type="resource", target_id=row.id,
+                                 payload_snapshot={"filename": row.filename}))
+            row.deleted_at = utc_now()
+
+    def links(self):
+        self.authorize()
+        return [DriveView.model_validate(row) for row in repo.drive_links(self.db, self.folder_id)]
+
+    def link(self, data: DriveFileLink):
+        with transaction(self.db):
+            self.authorize(lock=True)
+            row = ExternalResource(provider="google_drive", folder_id=self.folder_id, **data.model_dump())
+            self.db.add(row)
+            self.db.flush()
+            return DriveView.model_validate(row)
+
+    def unlink(self, resource_id: int):
+        with transaction(self.db):
+            self.authorize(lock=True)
+            row = repo.drive_link(self.db, self.folder_id, resource_id)
+            if row is None:
+                raise ServiceError(404, "Resource not found")
+            self.db.delete(row)
