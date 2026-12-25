@@ -1,8 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
-from database import get_db, Note, Folder
+from database import get_db, Note
+from item_service import transaction
+from routers.item_access import items_for, require_item
 from auth import get_current_user, User
 
 router = APIRouter(prefix="/folders/{folder_id}/notes", tags=["notes"])
@@ -28,72 +30,39 @@ def note_dict(n: Note):
     }
 
 
-def get_folder_or_404(folder_id: int, user: User, db: Session) -> Folder:
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
-    if not folder:
-        raise HTTPException(status_code=404, detail="Folder not found")
-    return folder
-
-
 @router.get("/")
 def list_notes(folder_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    get_folder_or_404(folder_id, user, db)
-    notes = db.query(Note).filter(Note.folder_id == folder_id, Note.deleted_at.is_(None)).order_by(Note.updated_at.desc()).all()
-    return [note_dict(n) for n in notes]
+    service = items_for(Note, folder_id, user, db)
+    return [note_dict(item) for item in service.list_items()]
 
 
 @router.post("/", status_code=201)
 def create_note(folder_id: int, body: NoteCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    get_folder_or_404(folder_id, user, db)
-    note = Note(title=body.title, content=body.content, folder_id=folder_id)
-    db.add(note)
-    db.commit()
-    db.refresh(note)
-    return note_dict(note)
+    service = items_for(Note, folder_id, user, db)
+    with transaction(db):
+        item = service.create(**body.model_dump())
+        return note_dict(item)
 
 
 @router.get("/{note_id}")
 def get_note(folder_id: int, note_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    get_folder_or_404(folder_id, user, db)
-    note = db.query(Note).filter(Note.id == note_id, Note.folder_id == folder_id, Note.deleted_at.is_(None)).first()
-    if not note:
-        raise HTTPException(status_code=404, detail="Note not found")
-    return note_dict(note)
+    service = items_for(Note, folder_id, user, db)
+    return note_dict(require_item(service, note_id))
 
 
 @router.put("/{note_id}")
 def update_note(folder_id: int, note_id: int, body: NoteUpdate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    get_folder_or_404(folder_id, user, db)
-    note = db.query(Note).filter(Note.id == note_id, Note.folder_id == folder_id, Note.deleted_at.is_(None)).first()
-    if not note:
-        raise HTTPException(status_code=404, detail="Note not found")
-    if body.title is not None:
-        note.title = body.title
-    if body.content is not None:
-        note.content = body.content
-    db.commit()
-    return note_dict(note)
+    service = items_for(Note, folder_id, user, db)
+    with transaction(db):
+        item = require_item(service, note_id)
+        service.update(item, body.model_dump(exclude_unset=True))
+        return note_dict(item)
 
 
 @router.delete("/{note_id}")
 def delete_note(folder_id: int, note_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    get_folder_or_404(folder_id, user, db)
-    note = db.query(Note).filter(Note.id == note_id, Note.folder_id == folder_id, Note.deleted_at.is_(None)).first()
-    if not note:
-        raise HTTPException(status_code=404, detail="Note not found")
-    from database import AuditLog
-    from datetime import datetime
-
-    audit = AuditLog(
-        user_id=user.id,
-        folder_id=folder_id,
-        action="delete",
-        target_type="note",
-        target_id=note.id,
-        payload_snapshot={"title": note.title}
-    )
-    db.add(audit)
-    
-    note.deleted_at = datetime.utcnow()
-    db.commit()
+    service = items_for(Note, folder_id, user, db)
+    with transaction(db):
+        item = require_item(service, note_id)
+        service.delete(item, user.id)
     return {"message": "Note deleted"}

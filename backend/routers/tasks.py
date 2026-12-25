@@ -1,9 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
-from database import get_db, Task, Folder
+from database import get_db, Task
+from item_service import transaction
+from routers.item_access import items_for, require_item
 from auth import get_current_user, User
 
 router = APIRouter(prefix="/folders/{folder_id}/tasks", tags=["tasks"])
@@ -30,64 +32,33 @@ def task_dict(t: Task):
     }
 
 
-def get_folder_or_404(folder_id: int, user: User, db: Session) -> Folder:
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
-    if not folder:
-        raise HTTPException(status_code=404, detail="Folder not found")
-    return folder
-
-
 @router.get("/")
 def list_tasks(folder_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    get_folder_or_404(folder_id, user, db)
-    tasks = db.query(Task).filter(Task.folder_id == folder_id, Task.deleted_at.is_(None)).order_by(Task.created_at).all()
-    return [task_dict(t) for t in tasks]
+    service = items_for(Task, folder_id, user, db)
+    return [task_dict(item) for item in service.list_items()]
 
 
 @router.post("/", status_code=201)
 def create_task(folder_id: int, body: TaskCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    get_folder_or_404(folder_id, user, db)
-    task = Task(text=body.text, deadline=body.deadline, folder_id=folder_id)
-    db.add(task)
-    db.commit()
-    db.refresh(task)
-    return task_dict(task)
+    service = items_for(Task, folder_id, user, db)
+    with transaction(db):
+        item = service.create(**body.model_dump())
+        return task_dict(item)
 
 
 @router.put("/{task_id}")
 def update_task(folder_id: int, task_id: int, body: TaskUpdate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    get_folder_or_404(folder_id, user, db)
-    task = db.query(Task).filter(Task.id == task_id, Task.folder_id == folder_id, Task.deleted_at.is_(None)).first()
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-    if body.text is not None:
-        task.text = body.text
-    if body.completed is not None:
-        task.completed = body.completed
-    if body.deadline is not None:
-        task.deadline = body.deadline
-    db.commit()
-    return task_dict(task)
+    service = items_for(Task, folder_id, user, db)
+    with transaction(db):
+        item = require_item(service, task_id)
+        service.update(item, body.model_dump(exclude_unset=True))
+        return task_dict(item)
 
 
 @router.delete("/{task_id}")
 def delete_task(folder_id: int, task_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    get_folder_or_404(folder_id, user, db)
-    task = db.query(Task).filter(Task.id == task_id, Task.folder_id == folder_id, Task.deleted_at.is_(None)).first()
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-    from database import AuditLog
-
-    audit = AuditLog(
-        user_id=user.id,
-        folder_id=folder_id,
-        action="delete",
-        target_type="task",
-        target_id=task.id,
-        payload_snapshot={"text": task.text, "completed": task.completed}
-    )
-    db.add(audit)
-    
-    task.deleted_at = datetime.utcnow()
-    db.commit()
+    service = items_for(Task, folder_id, user, db)
+    with transaction(db):
+        item = require_item(service, task_id)
+        service.delete(item, user.id)
     return {"message": "Task deleted"}

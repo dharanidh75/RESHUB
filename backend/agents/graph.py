@@ -18,6 +18,7 @@ from langgraph.graph import END, START, StateGraph
 # Import sub-modules
 from agents.classifier import classify_and_route
 from agents.memory import UserMemory
+from item_service import ItemService, transaction
 
 load_dotenv()
 
@@ -29,6 +30,7 @@ MODEL = "openai/gpt-oss-20b"
 
 class AgentState(TypedDict):
     # identifiers
+    user_id: int
     user_unique_id: str
     username:     str
     folder_id:    Optional[int]
@@ -74,40 +76,22 @@ def _dispatch(tool: str, args: dict, state: AgentState) -> dict:
     db        = state.get("db")
     folder_id = state.get("folder_id")
 
+    user_id = state["user_id"]
     if tool == "create_folder":
-        # Resolve user_id from db using user_unique_id
-        from database import User
-        user = db.query(User).filter(User.unique_id == state["user_unique_id"]).first()
-        user_id = user.id if user else None
         return _create_folder(args, db, user_id)
     if tool == "navigate_folder":
-        from database import User
-        user = db.query(User).filter(User.unique_id == state["user_unique_id"]).first()
-        user_id = user.id if user else None
         return _navigate_folder(args, db, user_id)
     if tool == "archive_folder":
-        from database import User
-        user = db.query(User).filter(User.unique_id == state["user_unique_id"]).first()
-        user_id = user.id if user else None
         return _archive_folder(args, db, user_id)
     if tool == "delete_folder":
-        from database import User
-        user = db.query(User).filter(User.unique_id == state["user_unique_id"]).first()
-        user_id = user.id if user else None
         return _delete_folder(args, db, user_id)
     if tool == "create_todo":
         return _create_todo(args, db, folder_id)
     if tool == "delete_todo":
-        from database import User
-        user = db.query(User).filter(User.unique_id == state["user_unique_id"]).first()
-        user_id = user.id if user else None
         return _delete_todo(args, db, folder_id, user_id)
     if tool == "create_note":
         return _create_note(args, db, folder_id)
     if tool == "delete_note":
-        from database import User
-        user = db.query(User).filter(User.unique_id == state["user_unique_id"]).first()
-        user_id = user.id if user else None
         return _delete_note(args, db, folder_id, user_id)
     if tool == "list_resources":
         return _list_resources(db, folder_id)
@@ -194,40 +178,28 @@ def _create_todo(args: dict, db, folder_id: Optional[int]) -> dict:
         return {"status": "error", "message": "⚠️ Open a project folder first, then I can add tasks."}
     from database import Task
     text = args["todo_name"].strip()
-    task = Task(text=text, folder_id=folder_id, completed=False)
-    db.add(task)
-    db.commit()
+    with transaction(db):
+        ItemService(db, folder_id, Task).create(text=text)
     return {"status": "success", "message": f"✅ Task added: **{text}**", "intent": "task_agent"}
 
 
 def _delete_todo(args: dict, db, folder_id: Optional[int], user_id: int) -> dict:
     if folder_id is None:
         return {"status": "error", "message": "⚠️ Open a project folder first."}
-    from database import Task, AuditLog
-    from datetime import datetime
+    from database import Task
     
     name  = args["todo_name"].strip()
-    tasks = db.query(Task).filter(Task.folder_id == folder_id, Task.deleted_at.is_(None)).all()
-    match = next((t for t in tasks if t.text.lower() == name.lower()), None)
-    if not match:
-        # fuzzy: partial match
-        match = next((t for t in tasks if name.lower() in t.text.lower()), None)
-    if not match:
-        return {"status": "not_found", "message": f"❌ No task matching **{name}** found."}
-    
-    audit = AuditLog(
-        user_id=user_id,
-        folder_id=folder_id,
-        action="delete",
-        target_type="task",
-        target_id=match.id,
-        payload_snapshot={"task_text": match.text, "completed": match.completed}
-    )
-    db.add(audit)
-    
-    match.deleted_at = datetime.utcnow()
-    db.commit()
-    return {"status": "success", "message": f"🗑️ Task **{match.text}** deleted.", "intent": "task_agent"}
+    service = ItemService(db, folder_id, Task)
+    matches = service.named_matches(name)
+    if not matches:
+        return {"status": "not_found", "message": "No matching task found."}
+    if len(matches) > 1:
+        return {"status": "ambiguous", "message": "Multiple tasks match. Please specify a unique name or select one in the workspace."}
+    match = matches[0]
+    label = match.text
+    with transaction(db):
+        service.delete(match, user_id)
+    return {"status": "success", "message": f"🗑️ Task **{label}** deleted.", "intent": "task_agent"}
 
 
 def _create_note(args: dict, db, folder_id: Optional[int]) -> dict:
@@ -235,40 +207,28 @@ def _create_note(args: dict, db, folder_id: Optional[int]) -> dict:
         return {"status": "error", "message": "⚠️ Open a project folder first, then I can add notes."}
     from database import Note
     title = args["note_title"].strip()
-    note = Note(title=title, content="", folder_id=folder_id)
-    db.add(note)
-    db.commit()
-    db.refresh(note)
+    with transaction(db):
+        ItemService(db, folder_id, Note).create(title=title, content="")
     return {"status": "success", "message": f"✅ Note created: **{title}**", "intent": "notes_agent"}
 
 
 def _delete_note(args: dict, db, folder_id: Optional[int], user_id: int) -> dict:
     if folder_id is None:
         return {"status": "error", "message": "⚠️ Open a project folder first."}
-    from database import Note, AuditLog
-    from datetime import datetime
+    from database import Note
     
     title = args["note_title"].strip()
-    notes = db.query(Note).filter(Note.folder_id == folder_id, Note.deleted_at.is_(None)).all()
-    match = next((n for n in notes if n.title.lower() == title.lower()), None)
-    if not match:
-        match = next((n for n in notes if title.lower() in n.title.lower()), None)
-    if not match:
-        return {"status": "not_found", "message": f"❌ No note matching **{title}** found."}
-    
-    audit = AuditLog(
-        user_id=user_id,
-        folder_id=folder_id,
-        action="delete",
-        target_type="note",
-        target_id=match.id,
-        payload_snapshot={"title": match.title}
-    )
-    db.add(audit)
-    
-    match.deleted_at = datetime.utcnow()
-    db.commit()
-    return {"status": "success", "message": f"🗑️ Note **{match.title}** deleted.", "intent": "notes_agent"}
+    service = ItemService(db, folder_id, Note)
+    matches = service.named_matches(title)
+    if not matches:
+        return {"status": "not_found", "message": "No matching note found."}
+    if len(matches) > 1:
+        return {"status": "ambiguous", "message": "Multiple notes match. Please specify a unique name or select one in the workspace."}
+    match = matches[0]
+    label = match.title
+    with transaction(db):
+        service.delete(match, user_id)
+    return {"status": "success", "message": f"🗑️ Note **{label}** deleted.", "intent": "notes_agent"}
 
 
 def _list_resources(db, folder_id: Optional[int]) -> dict:
@@ -477,6 +437,7 @@ def run_graph(
     history.append({"role": "user", "content": user_message})
 
     initial: AgentState = {
+        "user_id": user_id,
         "user_unique_id": user_unique_id,
         "username":       username,
         "folder_id":      folder_id,
