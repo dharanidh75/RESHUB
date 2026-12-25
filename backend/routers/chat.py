@@ -2,25 +2,24 @@
 ResHub — routers/chat.py
 ========================
 All LLM chat is now routed through the LangGraph agent (agents/graph.py).
-- Chat results are streamed back to the client character-by-character.
+- Chat results are streamed back to the client as deltas.
 """
 
 import uuid
-import re
 import json
 import asyncio
-import os
+import logging
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, BackgroundTasks
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from groq import Groq
+from history_service import save_turn
 
 from auth import get_current_user, User
 from routers.folder_access import get_folder_or_404
-from database import get_db, Note, ChatHistory
+from database import get_db
 from rag.chroma_store import query_documents
 from agents.graph import run_graph
 
@@ -44,56 +43,19 @@ def delta_event(token: str) -> str:
     return "data: " + json.dumps({"type": "delta", "text": token}) + "\n\n"
 
 
-def _normalize(text: str) -> str:
-    return re.sub(r'\b(a|an|the)\b\s*', '', text.lower()).strip()
-
-
 def _ensure_session(session_id: Optional[str]) -> str:
     return session_id or str(uuid.uuid4())
 
 
-def _generate_title(user_msg: str) -> str:
+def _persist(background, result, *args):
     try:
-        client = Groq(api_key=os.getenv("GROQ_API_KEY"))
-        response = client.chat.completions.create(
-            model="qwen/qwen3.8-27b",
-            messages=[
-                {"role": "system", "content": "You are a helpful assistant that generates a short, relevant 3-5 word title for a chat conversation based on the user's first message. Do not use quotes, prefixes, or punctuation. Just return the title itself."},
-                {"role": "user", "content": user_msg}
-            ],
-            temperature=0.7,
-            max_tokens=15,
-        )
-        title = response.choices[0].message.content.strip().replace('"', '')
-        return title[:195]
-    except Exception as e:
-        print(f"[Title Generation Error] {e}")
-        return user_msg[:40]
-
-
-def _save_history(db: Session, user_id: int, folder_id: Optional[int],
-                  session_id: str, user_msg: str, answer: str, intent: str, sources: int):
-    """Persist both turns to ChatHistory table."""
-    try:
-        existing = db.query(ChatHistory).filter_by(session_id=session_id, user_id=user_id, folder_id=folder_id).first()
-        session_title = None
-        if not existing:
-            session_title = _generate_title(user_msg)
-
-        db.add(ChatHistory(
-            user_id=user_id, folder_id=folder_id, session_id=session_id,
-            session_title=session_title,
-            role="user", text=user_msg, intent=intent, sources=0,
-        ))
-        db.add(ChatHistory(
-            user_id=user_id, folder_id=folder_id, session_id=session_id,
-            session_title=session_title,
-            role="assistant", text=answer, intent=intent, sources=sources,
-        ))
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        print(f"[ChatHistory save error] {e}")
+        batch = save_turn(*args)
+    except Exception:
+        logging.exception("Unable to save conversation")
+        return False
+    if batch and result.get("distill"):
+        background.add_task(result["distill"], *batch)
+    return True
 
 
 # ─────────────────────────────────────────────
@@ -104,6 +66,7 @@ def _save_history(db: Session, user_id: int, folder_id: Optional[int],
 async def folder_chat(
     folder_id: int,
     body: ChatRequest,
+    background: BackgroundTasks,
     db:   Session = Depends(get_db),
     user: User    = Depends(get_current_user),
 ):
@@ -146,7 +109,7 @@ async def folder_chat(
                 answer_acc += token
                 yield delta_event(token)
 
-        _save_history(db, user.id, folder_id, session_id, body.message, answer_acc, intent, sources)
+        saved = _persist(background, result, db, user.id, folder_id, session_id, body.message, answer_acc, intent, sources)
 
         # Bubble up metadata + navigation info if necessary
         agent_result = result.get("agent_result") or {}
@@ -160,6 +123,7 @@ async def folder_chat(
 
         metadata = {
             "type": "metadata",
+            "saved": saved,
             "answer": answer_acc,
             "intent": nav_info.get("intent", intent),
             "folder_id": nav_info.get("folder_id"),
@@ -179,6 +143,7 @@ async def folder_chat(
 @router.post("/chat/global/")
 def global_chat(
     body: ChatRequest,
+    background: BackgroundTasks,
     db:   Session = Depends(get_db),
     user: User    = Depends(get_current_user),
 ):
@@ -204,7 +169,7 @@ def global_chat(
                 answer_acc += token
                 yield delta_event(token)
 
-        _save_history(db, user.id, None, session_id, body.message, answer_acc, intent, 0)
+        saved = _persist(background, result, db, user.id, None, session_id, body.message, answer_acc, intent, 0)
 
         # Bubble up navigation payload when the graph resolves navigate_folder
         agent_result = result.get("agent_result") or {}
@@ -218,6 +183,7 @@ def global_chat(
 
         metadata = {
             "type": "metadata",
+            "saved": saved,
             "answer": answer_acc,
             "intent": nav_info.get("intent", intent),
             "folder_id": nav_info.get("folder_id"),

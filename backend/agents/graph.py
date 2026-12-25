@@ -530,14 +530,8 @@ def run_graph(
             for w in words:
                 yield w
 
-        # 5. Scheduled distillation using DB-fetched history
-        history.append({"role": "assistant", "content": reply_acc})
-        DISTILL_EVERY = 5
-        if len(history) >= DISTILL_EVERY * 2:
-            import threading
-            threading.Thread(target=memory.run_distillation, args=(list(history), f"scheduled-{len(history)//2}", "scheduled")).start()
-
     return {
+        "distill": memory.run_distillation,
         "stream":       stream_generator(),
         "final_answer": final["final_answer"], # fallback
         "intent":       intent,

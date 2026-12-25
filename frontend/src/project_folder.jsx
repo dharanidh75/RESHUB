@@ -185,25 +185,46 @@ function ProjectFolder() {
     setShowHistory((p) => !p);
   };
 
+  const historyRequest = useRef(0);
+  useEffect(() => () => { historyRequest.current++; }, [folderId]);
+
   const newConversation = () => {
+    if (chatLoading) return;
+    historyRequest.current++;
     setSessionId(uuidv4());
     setMessages([{ role: "bot", text: "👋 New conversation! How can I help with this project?" }]);
     // Refresh history so the old convo appears
     api.getFolderHistory(folderId).then(setSessions).catch(() => { });
   };
 
-  const loadSession = (s) => {
-    setSessionId(s.session_id);
-    setMessages(s.messages.map((m) => ({ role: m.role, text: m.text })));
-    setShowHistory(false);
+  const loadSession = async (s) => {
+    if (chatLoading) return;
+    const request = ++historyRequest.current;
+    try {
+      const messages = s.messages ?? await api.getChatSession(folderId, s.session_id);
+      if (request !== historyRequest.current) return;
+      setSessionId(s.session_id);
+      setMessages(messages.map(m => ({ role: m.role === "assistant" ? "bot" : m.role, text: m.text })));
+      setShowHistory(false);
+    } catch {
+      if (request === historyRequest.current) window.alert("Could not load conversation. Please retry.");
+    }
   };
 
   const deleteSession = async (e, sid) => {
     e.stopPropagation();
+    if (chatLoading) return;
+    historyRequest.current++;
     setDeletingSession(sid);
-    await api.deleteFolderSession(folderId, sid).catch(() => { });
-    setSessions((p) => p.filter((s) => s.session_id !== sid));
-    setDeletingSession(null);
+    try {
+      await api.deleteFolderSession(folderId, sid);
+      setSessions(p => p.filter(s => s.session_id !== sid));
+      if (sid === sessionId) newConversation();
+    } catch {
+      window.alert("Could not delete conversation. Please retry.");
+    } finally {
+      setDeletingSession(null);
+    }
   };
 
   /* ── Resource handlers ──────────────────────────────────────────────────── */
@@ -433,6 +454,7 @@ function ProjectFolder() {
     setMessages((p) => [...p, { role: "user", text }]);
     setQuery("");
     setLoadingStatus("");
+    historyRequest.current++;
     setChatLoading(true);
 
     try {
@@ -486,6 +508,7 @@ function ProjectFolder() {
           }
         },
         (res) => {
+          if (res.saved === false) window.alert("Reply received, but chat history was not saved.");
           setChatLoading(false);
           setLoadingStatus("");
           setMessages((p) => {
@@ -881,8 +904,7 @@ function ProjectFolder() {
                 )}
                 <div className="history-list">
                   {sessions.map((s) => {
-                    const firstUserMsg = s.messages.find(m => m.role === "user");
-                    const title = s.session_title || (firstUserMsg ? firstUserMsg.text.slice(0, 40) : "Conversation");
+                    const title = s.session_title || s.preview || s.messages?.[0]?.text?.slice(0, 40) || "Conversation";
                     const isDeleting = deletingSession === s.session_id;
                     return (
                       <div

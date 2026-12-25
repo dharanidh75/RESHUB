@@ -747,25 +747,46 @@ function HomeChatbot({ folders, setFolders }) {
     setShowHistory((p) => !p);
   };
 
+  const historyRequest = useRef(0);
+  useEffect(() => () => { historyRequest.current++; }, []);
+
   const newConversation = () => {
+    if (chatLoading) return;
+    historyRequest.current++;
     setSessionId(uuidv4());
     setMessages([{ role: "bot", text: "👋 Hi! I'm your ResHub assistant. Ask me to open a folder, add tasks, generate documents, or anything else." }]);
     // Refresh history so the old convo appears
     api.getGlobalHistory().then(setSessions).catch(() => { });
   };
 
-  const loadSession = (s) => {
-    setSessionId(s.session_id);
-    setMessages(s.messages.map((m) => ({ role: m.role, text: m.text })));
-    setShowHistory(false);
+  const loadSession = async (s) => {
+    if (chatLoading) return;
+    const request = ++historyRequest.current;
+    try {
+      const messages = s.messages ?? await api.getChatSession(null, s.session_id);
+      if (request !== historyRequest.current) return;
+      setSessionId(s.session_id);
+      setMessages(messages.map(m => ({ role: m.role === "assistant" ? "bot" : m.role, text: m.text })));
+      setShowHistory(false);
+    } catch {
+      if (request === historyRequest.current) window.alert("Could not load conversation. Please retry.");
+    }
   };
 
   const deleteSession = async (e, sid) => {
     e.stopPropagation();
+    if (chatLoading) return;
+    historyRequest.current++;
     setDeletingSession(sid);
-    await api.deleteGlobalSession(sid).catch(() => { });
-    setSessions((p) => p.filter((s) => s.session_id !== sid));
-    setDeletingSession(null);
+    try {
+      await api.deleteGlobalSession(sid);
+      setSessions(p => p.filter(s => s.session_id !== sid));
+      if (sid === sessionId) newConversation();
+    } catch {
+      window.alert("Could not delete conversation. Please retry.");
+    } finally {
+      setDeletingSession(null);
+    }
   };
 
   const chatEndRef = useRef();
@@ -785,6 +806,7 @@ function HomeChatbot({ folders, setFolders }) {
     const taskText = pendingTask;
     setPendingTask(null);
     setMessages((p) => p.filter((m) => !m.isConfirm));
+    historyRequest.current++;
     setChatLoading(true);
     try {
       await api.createTask(folderId, taskText);
@@ -806,6 +828,7 @@ function HomeChatbot({ folders, setFolders }) {
     const userMsg = { role: "user", text };
     setMessages((p) => [...p, userMsg]);
     setQuery("");
+    historyRequest.current++;
     setChatLoading(true);
 
     try {
@@ -852,6 +875,8 @@ function HomeChatbot({ folders, setFolders }) {
           }
         },
         (res) => {
+          api.getGlobalHistory().then(setSessions).catch(console.error);
+          if (res.saved === false) window.alert("Reply received, but chat history was not saved.");
           setChatLoading(false);
           setMessages((p) => {
             const next = [...p];
@@ -924,8 +949,7 @@ function HomeChatbot({ folders, setFolders }) {
             )}
             <div className="history-list">
               {sessions.map((s) => {
-                const firstUserMsg = s.messages.find(m => m.role === "user");
-                const title = firstUserMsg ? firstUserMsg.text.slice(0, 40) : "Conversation";
+                const title = s.session_title || s.preview || s.messages?.[0]?.text?.slice(0, 40) || "Conversation";
                 const isDeleting = deletingSession === s.session_id;
                 return (
                   <div

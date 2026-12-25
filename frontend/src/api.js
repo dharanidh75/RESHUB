@@ -191,15 +191,23 @@ export const api = {
       onStatus
     ),
 
+  getChatSession: async (folderId, sid) => {
+    const url = folderId ? `/folders/${folderId}/history/` : "/history/global/";
+    const rows = await request("GET", url + "?session_id=" + encodeURIComponent(sid));
+    const session = rows.find(row => row.session_id === sid);
+    if (!session) throw new Error("Conversation unavailable");
+    return session.messages;
+  },
+
   // History — folder
-  getFolderHistory:    (folderId)                                    => request("GET", `/folders/${folderId}/history/`),
+  getFolderHistory:    (folderId)                                    => request("GET", `/folders/${folderId}/history/?summaries=true`),
   saveFolderMessage:   (folderId, role, text, intent, sources, sid) =>
     request("POST", `/folders/${folderId}/history/`, { role, text, intent, sources, session_id: sid }),
   deleteFolderSession: (folderId, sessionId)                         =>
     request("DELETE", `/folders/${folderId}/history/${sessionId}`),
 
   // History — global
-  getGlobalHistory:    ()                             => request("GET", "/history/global/"),
+  getGlobalHistory:    ()                             => request("GET", "/history/global/?summaries=true"),
   saveGlobalMessage:   (role, text, intent, sid)      =>
     request("POST", "/history/global/", { role, text, intent, session_id: sid }),
   deleteGlobalSession: (sessionId)                    =>
