@@ -6,7 +6,7 @@ LangGraph workflow for ResHub Agent.
 
 import json
 import os
-import uuid
+import logging
 from functools import lru_cache
 from typing import Optional
 from typing_extensions import TypedDict
@@ -18,7 +18,10 @@ from langgraph.graph import END, START, StateGraph
 # Import sub-modules
 from agents.classifier import classify_and_route
 from agents.memory import UserMemory
-from item_service import ItemService, transaction
+from item_service import ItemService
+from transactions import transaction
+from agents.folder_tools import FOLDER_TOOLS, folder_tool
+from folder_service import FolderService
 
 load_dotenv()
 
@@ -50,7 +53,7 @@ class AgentState(TypedDict):
     context_docs: list
     # output
     final_answer: str
-    agent_result: Optional[str]
+    agent_result: Optional[dict]
 
 # ─── TOOL EXECUTOR NODE ─────────────────────────────────────────
 
@@ -64,7 +67,7 @@ def execute_tool(state: AgentState) -> AgentState:
         **state,
         "messages":     state["messages"] + [tool_msg],
         "final_answer": result.get("message", str(result)),
-        "agent_result": result.get("message"),
+        "agent_result": result,
         "intent":       result.get("intent", state["intent"]),
         # clear pending state after execution
         "pending_tool": None,
@@ -77,14 +80,8 @@ def _dispatch(tool: str, args: dict, state: AgentState) -> dict:
     folder_id = state.get("folder_id")
 
     user_id = state["user_id"]
-    if tool == "create_folder":
-        return _create_folder(args, db, user_id)
-    if tool == "navigate_folder":
-        return _navigate_folder(args, db, user_id)
-    if tool == "archive_folder":
-        return _archive_folder(args, db, user_id)
-    if tool == "delete_folder":
-        return _delete_folder(args, db, user_id)
+    if tool in FOLDER_TOOLS:
+        return folder_tool(tool, args["folder_name"], FolderService(db, user_id))
     if tool == "create_todo":
         return _create_todo(args, db, folder_id)
     if tool == "delete_todo":
@@ -94,84 +91,13 @@ def _dispatch(tool: str, args: dict, state: AgentState) -> dict:
     if tool == "delete_note":
         return _delete_note(args, db, folder_id, user_id)
     if tool == "list_resources":
-        return _list_resources(db, folder_id)
+        return _list_resources(db, folder_id, user_id)
     if tool == "generate_summary":
         return _generate_summary(db, folder_id, state)
     return {"status": "error", "message": f"Unknown tool: {tool}"}
 
 
 # ── Real handlers wired to existing SQLAlchemy models ────────────────────────
-
-def _create_folder(args: dict, db, user_id: int) -> dict:
-    from database import Folder
-    name     = args["folder_name"].strip()
-    existing = db.query(Folder).filter(Folder.user_id == user_id, Folder.name == name, Folder.deleted_at.is_(None)).first()
-    if existing:
-        return {"status": "exists", "message": f"📁 A folder named **{name}** already exists."}
-    folder = Folder(name=name, user_id=user_id)
-    db.add(folder)
-    db.commit()
-    db.refresh(folder)
-    return {"status": "success", "message": f"✅ Folder **{name}** created successfully!", "folder_id": folder.id}
-
-
-def _navigate_folder(args: dict, db, user_id: int) -> dict:
-    from database import Folder
-    name    = args["folder_name"].strip()
-    folders = db.query(Folder).filter(Folder.user_id == user_id, Folder.deleted_at.is_(None)).all()
-    match   = next((f for f in folders if f.name.lower() == name.lower()), None)
-    if match:
-        return {"status": "success", "message": f"📁 Opening **{match.name}**...",
-                "intent": "navigate_folder", "folder_id": match.id, "folder_name": match.name}
-    names = "\n".join(f"• {f.name}" for f in folders)
-    return {"status": "not_found", "message": f"❌ No folder named **{name}**. Your folders:\n\n{names}"}
-
-
-def _archive_folder(args: dict, db, user_id: int) -> dict:
-    from database import Folder
-    name    = args["folder_name"].strip()
-    folders = db.query(Folder).filter(Folder.user_id == user_id, Folder.deleted_at.is_(None)).all()
-    match   = next((f for f in folders if f.name.lower() == name.lower()), None)
-    if not match:
-        match = next((f for f in folders if name.lower() in f.name.lower()), None)
-    if match:
-        if match.is_archived:
-            return {"status": "success", "message": f"📁 Folder **{match.name}** is already archived."}
-        match.is_archived = True
-        db.commit()
-        return {"status": "success", "message": f"📦 Folder **{match.name}** has been moved to the archive.", "intent": "folder_agent"}
-    
-    names = "\n".join(f"• {f.name}" for f in folders)
-    return {"status": "not_found", "message": f"❌ No folder matching **{name}** found to archive."}
-
-
-def _delete_folder(args: dict, db, user_id: int) -> dict:
-    from database import Folder, AuditLog
-    from datetime import datetime
-    
-    name    = args["folder_name"].strip()
-    folders = db.query(Folder).filter(Folder.user_id == user_id, Folder.deleted_at.is_(None)).all()
-    match   = next((f for f in folders if f.name.lower() == name.lower()), None)
-    if not match:
-        match = next((f for f in folders if name.lower() in f.name.lower()), None)
-    if match:
-        audit = AuditLog(
-            user_id=user_id,
-            folder_id=match.id,
-            action="delete",
-            target_type="folder",
-            target_id=match.id,
-            payload_snapshot={"folder_name": match.name}
-        )
-        db.add(audit)
-        
-        match.deleted_at = datetime.utcnow()
-        db.commit()
-        return {"status": "success", "message": f"🗑️ Folder **{match.name}** has been permanently deleted.", "intent": "folder_agent"}
-    
-    names = "\n".join(f"• {f.name}" for f in folders)
-    return {"status": "not_found", "message": f"❌ No folder matching **{name}** found to delete."}
-
 
 def _create_todo(args: dict, db, folder_id: Optional[int]) -> dict:
     if folder_id is None:
@@ -231,11 +157,11 @@ def _delete_note(args: dict, db, folder_id: Optional[int], user_id: int) -> dict
     return {"status": "success", "message": f"🗑️ Note **{label}** deleted.", "intent": "notes_agent"}
 
 
-def _list_resources(db, folder_id: Optional[int]) -> dict:
+def _list_resources(db, folder_id: Optional[int], user_id: int) -> dict:
     if folder_id is None:
         return {"status": "error", "message": "⚠️ Open a project folder to see its resources."}
-    from database import Resource
-    resources = db.query(Resource).filter(Resource.folder_id == folder_id, Resource.deleted_at.is_(None)).all()
+    from folder_repository import resource_headers
+    resources = resource_headers(db, folder_id, user_id)
     if not resources:
         return {"status": "success", "message": "No resources uploaded yet. Upload files from the Resources tab."}
     lines = "\n".join(f"📄 {r.filename}" for r in resources)
@@ -246,65 +172,9 @@ def _generate_summary(db, folder_id: Optional[int], state: AgentState) -> dict:
     if folder_id is None:
         return {"status": "error", "message": "⚠️ Open a project folder to generate a summary."}
 
-    from database import Note, Folder, Resource
     from rag.chroma_store import get_collection
-    from datetime import datetime
-
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.deleted_at.is_(None)).first()
-
-    try:
-        collection = get_collection(folder_id)
-        chroma_data = collection.get()
-        chunks = chroma_data.get("documents", []) if chroma_data else []
-        print(f"[Summary] Retrieved {len(chunks)} chunks from ChromaDB for folder {folder_id}")
-    except Exception as e:
-        print(f"[Summary Generation] Failed to fetch Chroma docs: {e}")
-        chunks = []
-
-    resources = db.query(Resource).filter(Resource.folder_id == folder_id, Resource.deleted_at.is_(None)).all()
-    file_list = ", ".join([r.filename for r in resources]) if resources else "No files attached."
-    indexed_count = sum(1 for r in resources if r.indexed) if resources else 0
-
-    notes = db.query(Note).filter(Note.folder_id == folder_id, Note.deleted_at.is_(None)).all()
-    notes_text = "\n".join(f"- {n.title}: {(n.content or '')[:200]}" for n in notes)
-
-    if not chunks and resources:
-        context = f"[⚠️ INDEXING STATUS: {indexed_count}/{len(resources)} files indexed. Content extraction in progress.]"
-    elif not chunks:
-        context = "[No resources uploaded yet]"
-    else:
-        context = "\n\n".join(chunks[:15])
-
-    from agents.prompts import SUMMARY_SYSTEM
-    summary_prompt = json.dumps({
-        "project": folder.name if folder else "Unknown", "files": file_list,
-        "indexed": indexed_count, "total": len(resources), "excerpts": context,
-        "partial": len(chunks) > 15, "notes": notes_text,
-    })
-
-    resp = _groq.chat.completions.create(
-        model=MODEL,
-        messages=[
-            {"role": "system", "content": SUMMARY_SYSTEM},
-            {"role": "user", "content": summary_prompt}
-        ],
-        max_tokens=1200
-    )
-
-    summary_text = resp.choices[0].message.content.strip()
-    date_str     = datetime.utcnow().strftime("%Y-%m-%d")
-
-    note = Note(title=f"Summary — {date_str}", content=summary_text, folder_id=folder_id)
-    db.add(note)
-    db.commit()
-
-    return {
-        "status":  "success",
-        "message": (
-            f"✅ Summary compiled and saved to Notes as **Summary — {date_str}**.\n\n"
-            + summary_text[:500] + "..."
-        ),
-    }
+    from summary_service import generate_summary
+    return generate_summary(db, state["user_id"], folder_id, get_collection, _groq, MODEL)
 
 
 # ─── WEB SEARCH FALLBACK NODE ───────────────────────────────────
@@ -393,22 +263,8 @@ def run_graph(
     # 1. Initialize user memory
     memory = UserMemory(user_unique_id, None, MODEL)
 
-    # 2. Fetch session history from database and apply character budget
-    from database import ChatHistory
-    records = db.query(ChatHistory).filter(
-        ChatHistory.session_id == session_id,
-        ChatHistory.folder_id == folder_id,
-        ChatHistory.user_id == user_id
-    ).order_by(ChatHistory.id.desc()).limit(20).all()
-
-    buffer = []
-    char_count = 0
-    for r in records: # going backwards (newest to oldest)
-        text_len = len(r.text)
-        if char_count + text_len > 4000 and len(buffer) > 0:
-            break
-        buffer.insert(0, {"role": r.role, "content": r.text})
-        char_count += text_len
+    from history_service import context_messages
+    buffer = context_messages(db, user_id, folder_id, session_id)
 
     # 3. Hybrid retrieve context from soul.txt
     memory_context = ""
@@ -444,7 +300,8 @@ def run_graph(
         if "429" in error_msg:
             err_text = "⚠️ Groq API rate limit reached. Please wait a moment before trying again."
         else:
-            err_text = f"⚠️ An error occurred while processing your request: {error_msg}"
+            logging.error("Agent request failed (%s)", type(e).__name__)
+            err_text = "Unable to process this request. Please retry."
         
         async def err_stream():
             yield err_text
@@ -486,7 +343,8 @@ def run_graph(
                     stream=True
                 )
             except Exception as e:
-                err_text = f"⚠️ Groq API error during streaming: {e}"
+                logging.error("Chat provider failed (%s)", type(e).__name__)
+                err_text = "Chat provider unavailable. Please retry."
                 async def err_fallback():
                     yield err_text
                 stream = err_fallback()

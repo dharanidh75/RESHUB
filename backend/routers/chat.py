@@ -124,6 +124,7 @@ async def folder_chat(
             "folder_name": nav_info.get("folder_name"),
             "session_id": session_id,
             "sources_used": sources,
+            "summary_saved": bool(agent_result.get("summary_saved")) if isinstance(agent_result, dict) else False,
         }
         yield f"data: {json.dumps(metadata)}\n\n"
 

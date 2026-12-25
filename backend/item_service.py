@@ -1,20 +1,8 @@
-"""Shared note and task operations for HTTP and workspace tools."""
-from contextlib import contextmanager
+"""Note and task writes participate in the caller's transaction."""
 from datetime import datetime, timezone
-
-from sqlalchemy import select, func
-from database import AuditLog, Note, Task
-
-
-@contextmanager
-def transaction(db):
-    """Finish the session transaction, including any earlier authorization read."""
-    try:
-        yield
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
+from database import AuditLog, Note
+from item_repository import ItemRepository
+from transactions import transaction as transaction
 
 
 class ItemService:
@@ -22,31 +10,16 @@ class ItemService:
         self.db = db
         self.folder_id = folder_id
         self.model = model
-
-    def active(self):
-        return select(self.model).where(
-            self.model.folder_id == self.folder_id, self.model.deleted_at.is_(None)
-        )
+        self.repo = ItemRepository(db, folder_id, model)
 
     def list_items(self):
-        order = Note.updated_at.desc() if self.model is Note else Task.created_at
-        return self.db.scalars(self.active().order_by(order, self.model.id)).all()
+        return self.repo.list_items()
 
     def get(self, item_id):
-        return self.db.scalar(self.active().where(self.model.id == item_id))
+        return self.repo.get(item_id)
 
     def named_matches(self, name):
-        """Two results suffice to detect ambiguity. Prefer exact matches."""
-        if not name.strip():
-            return []
-        column = Note.title if self.model is Note else Task.text
-        value = name.strip().lower()
-        for condition in (func.lower(column) == value,
-                          func.lower(column).contains(value, autoescape=True)):
-            rows = self.db.scalars(self.active().where(condition).limit(2)).all()
-            if rows:
-                return rows
-        return []
+        return self.repo.named_matches(name)
 
     def create(self, **fields):
         item = self.model(folder_id=self.folder_id, **fields)
