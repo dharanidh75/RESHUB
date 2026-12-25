@@ -5,21 +5,17 @@ from folder_service import FolderService, MissingFolder
 from item_service import ItemService
 from rag.evidence import excerpts
 from settings import MODEL
+from providers import collection_for as project_collection, completion
 
 
 def generate_text(prompt: str) -> str:
-    from groq import Groq
-    client = Groq(timeout=60, max_retries=1)
-    try:
-        response = client.chat.completions.create(
-            model=MODEL, temperature=0.2, max_tokens=4000,
-            messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}])
-        return (response.choices[0].message.content or "").strip()
-    finally:
-        client.close()
+    response = completion(
+        model=MODEL, temperature=0.2, max_tokens=4000,
+        messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}])
+    return (response.choices[0].message.content or "").strip()
 
 
-def prepare_document(db, owner, folder_id, fmt, collection_for, generate):
+def prepare_document(db, owner, folder_id, fmt, collection_for=project_collection, generate=generate_text):
     try:
         folder = FolderService(db, owner).get(folder_id)
     except MissingFolder as exc:

@@ -30,7 +30,7 @@ def drive_link(db: Session, folder_id: int, resource_id: int):
 
 def indexing_target(db: Session, resource_id: int):
     return db.scalar(select(Resource).join(Folder).where(
-        Resource.id == resource_id, Resource.deleted_at.is_(None), Folder.deleted_at.is_(None)))
+        Resource.id == resource_id, Resource.deleted_at.is_(None), Folder.deleted_at.is_(None)).with_for_update(of=Resource))
 
 
 def restore_resources(db: Session, folder_id: int):

@@ -11,7 +11,7 @@ from transactions import transaction
 from rag.evidence import excerpts as active_excerpts
 
 
-def generate_summary(db, owner: int, folder_id: int, collection_for, client, model: str) -> dict:
+def generate_summary(db, owner: int, folder_id: int, collection_for, complete, model: str) -> dict:
     folder = FolderService(db, owner).get(folder_id)
     resources = resource_headers(db, folder_id, owner)
     notes = ItemService(db, folder_id, Note)
@@ -31,7 +31,7 @@ def generate_summary(db, owner: int, folder_id: int, collection_for, client, mod
         "partial": len(excerpts) > 15 or len(rows) > 30 or len(resources) > 50,
         "notes": [[n.title, (n.content or "")[:200]] for n in rows[:30]],
     })
-    response = client.chat.completions.create(
+    response = complete(
         model=model, max_tokens=1200,
         messages=[{"role": "system", "content": SUMMARY_SYSTEM},
                   {"role": "user", "content": evidence}],

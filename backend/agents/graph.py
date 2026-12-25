@@ -6,30 +6,30 @@ LangGraph workflow for ResHub Agent.
 
 import json
 import logging
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import Optional
 from typing_extensions import TypedDict
-from settings import MODEL, GROQ_KEY
-from duckduckgo_search import DDGS
-from groq import Groq
+from settings import MODEL
+from providers import AssistantProviders
+from user_service import memory_context as retrieve_memory, distill_if_active
+from resource_service import project_headers, project_evidence
 from langgraph.graph import END, START, StateGraph
 
 # Import sub-modules
 from agents.classifier import classify_and_route
-from agents.memory import UserMemory
 from agents.item_tools import item_tool
 from agents.folder_tools import FOLDER_TOOLS, folder_tool
 from folder_service import FolderService
 
 
 
-# Groq Client & Model Config
-_groq = Groq(api_key=GROQ_KEY)
+
 
 
 # ─── STATE SCHEMA ─────────────────────────────────────────────
 
 class AgentState(TypedDict):
+    providers: AssistantProviders
     # identifiers
     user_id: int
     user_unique_id: str
@@ -92,8 +92,7 @@ def _dispatch(tool: str, args: dict, state: AgentState) -> dict:
 def _list_resources(db, folder_id: Optional[int], user_id: int) -> dict:
     if folder_id is None:
         return {"status": "error", "message": "⚠️ Open a project folder to see its resources."}
-    from folder_repository import resource_headers
-    resources = resource_headers(db, folder_id, user_id)
+    resources = project_headers(db, user_id, folder_id)
     if not resources:
         return {"status": "success", "message": "No resources uploaded yet. Upload files from the Resources tab."}
     lines = "\n".join(f"📄 {r.filename}" for r in resources)
@@ -104,21 +103,19 @@ def _generate_summary(db, folder_id: Optional[int], state: AgentState) -> dict:
     if folder_id is None:
         return {"status": "error", "message": "⚠️ Open a project folder to generate a summary."}
 
-    from rag.chroma_store import get_collection
+    providers = state["providers"]
     from summary_service import generate_summary
-    return generate_summary(db, state["user_id"], folder_id, get_collection, _groq, MODEL)
+    return generate_summary(db, state["user_id"], folder_id, providers.collection, providers.complete, MODEL)
 
 
 # ─── WEB SEARCH FALLBACK NODE ───────────────────────────────────
 
 def web_search_node(state: AgentState) -> AgentState:
     query = state["user_message"]
-    results = []
     try:
-        with DDGS() as ddgs:
-            for r in ddgs.text(query, max_results=5):
-                results.append(f"**{r['title']}**: {r['body']}")
-    except Exception:
+        results = state["providers"].search(query)
+    except Exception as exc:
+        logging.error("web_search_failed error=%s", type(exc).__name__)
         results = ["Web search unavailable. Please retry later."]
 
     synthesis = "\n\n".join(results) if results else "No results found."
@@ -188,12 +185,12 @@ def run_graph(
     session_id:     str,
     folder_id:      Optional[int] = None,
     rag_context:    str           = "",
+    providers: AssistantProviders | None = None,
 ) -> dict:
     """ 
     Main entry point for the chat router, integrated with user memory.
     """
-    # 1. Initialize user memory
-    memory = UserMemory(user_unique_id, None, MODEL)
+    providers = providers or AssistantProviders()
 
     from history_service import context_messages
     buffer = context_messages(db, user_id, folder_id, session_id)
@@ -206,6 +203,7 @@ def run_graph(
     history.append({"role": "user", "content": user_message})
 
     initial: AgentState = {
+        "providers": providers,
         "user_id": user_id,
         "user_unique_id": user_unique_id,
         "username":       username,
@@ -246,14 +244,11 @@ def run_graph(
         }
 
     if intent == "rag" and folder_id is not None:
-        from rag.chroma_store import query_documents
-        from resource_repository import searchable_ids
-        ids = searchable_ids(db, folder_id, user_id)
-        docs = query_documents(folder_id, user_message, 5, resource_ids=ids)
+        docs = project_evidence(db, user_id, folder_id, user_message, providers.retrieve)
         final["context_docs"] = docs
         rag_context = "\n\n".join(docs) or "No matching project evidence available."
     if intent in ("general", "rag"):
-        memory_context = memory.hybrid_retrieve(user_message)
+        memory_context = retrieve_memory(db, user_unique_id, providers.memory, user_message)
 
     async def stream_generator():
         if intent in ("rag", "general") and not final.get("agent_result"):
@@ -265,19 +260,14 @@ def run_graph(
                 })})
             build.extend(history)
 
-            from groq import AsyncGroq
-            async with AsyncGroq(api_key=GROQ_KEY, timeout=60, max_retries=1) as client:
-                stream = await client.chat.completions.create(
-                    model=MODEL, messages=build, max_tokens=1024, stream=True)
-                async for chunk in stream:
-                    if chunk.choices and chunk.choices[0].delta.content:
-                        yield chunk.choices[0].delta.content
+            async for token in providers.stream(build):
+                yield token
         else:
             # Pre-generated answer from tool or search
             yield final["final_answer"]
 
     return {
-        "distill": memory.run_distillation,
+        "distill": partial(distill_if_active, user_unique_id, providers.distiller(user_unique_id)),
         "stream":       stream_generator(),
         "final_answer": final["final_answer"], # fallback
         "intent":       intent,

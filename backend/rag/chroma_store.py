@@ -1,33 +1,26 @@
+from functools import cache
 import chromadb
 
 import logging
 from settings import CHROMA_KEY, CHROMA_TENANT, CHROMA_DATABASE, CHROMA_PATH
 
-_embedding_fn = None
-
+@cache
 def get_embedding_fn():
-    global _embedding_fn
-    if _embedding_fn is None:
-        from chromadb import Documents, EmbeddingFunction, Embeddings
-        class FastEmbedFunction(EmbeddingFunction):
-            def __init__(self, model_name="sentence-transformers/all-MiniLM-L6-v2"):
-                from fastembed import TextEmbedding
-                self.model = TextEmbedding(model_name=model_name)
-            
-            def __call__(self, input: Documents) -> Embeddings:
-                embeddings = list(self.model.embed(input))
-                return [list(e) for e in embeddings]
-                
-        _embedding_fn = FastEmbedFunction()
-    return _embedding_fn
+    from chromadb import Documents, EmbeddingFunction, Embeddings
+    class FastEmbedFunction(EmbeddingFunction):
+        def __init__(self, model_name="sentence-transformers/all-MiniLM-L6-v2"):
+            from fastembed import TextEmbedding
+            self.model = TextEmbedding(model_name=model_name)
 
-_client = None
+        def __call__(self, input: Documents) -> Embeddings:
+            embeddings = list(self.model.embed(input))
+            return [list(e) for e in embeddings]
 
+    return FastEmbedFunction()
+
+
+@cache
 def _get_client():
-    global _client
-    if _client is not None:
-        return _client
-
     api_key  = CHROMA_KEY
     tenant   = CHROMA_TENANT
     database = CHROMA_DATABASE
@@ -76,6 +69,6 @@ def query_documents(folder_id: int, query: str, n_results: int = 5, *, resource_
     try:
         return retrieve(get_collection(folder_id), lambda texts: get_embedding_fn()(texts),
                         query, n_results, where=active_filter(resource_ids))
-    except Exception:
-        logging.exception("Retrieval failed for folder %s", folder_id)
+    except Exception as exc:
+        logging.error("retrieval_failed error=%s", type(exc).__name__)
         return []

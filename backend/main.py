@@ -1,4 +1,9 @@
+import asyncio
+import logging
 from contextlib import asynccontextmanager
+from account_cleanup import delete_identity
+from database import SessionLocal
+from user_service import retry_pending
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
@@ -9,10 +14,28 @@ from routers import auth_router, folders, resources, notes, tasks, chat, history
 from settings import ORIGINS
 
 
+async def cleanup_loop(stop: asyncio.Event):
+    while not stop.is_set():
+        try:
+            await run_in_threadpool(retry_pending, SessionLocal, delete_identity)
+        except Exception as exc:
+            logging.error("cleanup_scan_failed error=%s", type(exc).__name__)
+        try:
+            await asyncio.wait_for(stop.wait(), 60)
+        except asyncio.TimeoutError:
+            continue
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await run_in_threadpool(initialize)
-    yield
+    stop = asyncio.Event()
+    worker = asyncio.create_task(cleanup_loop(stop))
+    try:
+        yield
+    finally:
+        stop.set()
+        await worker
 
 
 app = FastAPI(title="ResHub API", version="3.0.0", lifespan=lifespan)

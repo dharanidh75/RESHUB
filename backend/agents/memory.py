@@ -1,16 +1,11 @@
-"""
-ResHub LangGraph Backend — agents/memory.py
-==========================================
-Handles chatbot memory per user using dynamic directories,
-soul files, conversational buffers, topic-drift early distillation,
-scheduled distillation, and hybrid (BM25 + Semantic) retrieval.
-"""
-
+"""Per-user memory, distillation and hybrid retrieval."""
+from functools import cache
 import os
 import logging
 from settings import MEMORY_PATH, USERS_PATH
 
-from settings import MODEL, GROQ_KEY
+from settings import MODEL
+from providers import completion
 from rank_bm25 import BM25Okapi
 import chromadb
 from agents.prompts import MEMORY_DISTILL_PROMPT
@@ -22,41 +17,25 @@ TOP_K = 3
 BM25_THRESHOLD = 0.5
 SEMANTIC_THRESHOLD = 0.25
 
-# Base directory for user memory folders
-BASE_USERS_DIR = USERS_PATH
-
-
-# Shared embedding model instance
-_embedder = None
+@cache
 def get_embedder():
-    global _embedder
-    if _embedder is None:
-        from sentence_transformers import SentenceTransformer
-        _embedder = SentenceTransformer("all-MiniLM-L6-v2")
-    return _embedder
+    from sentence_transformers import SentenceTransformer
+    return SentenceTransformer("all-MiniLM-L6-v2")
 
-# Shared memory ChromaDB client
-_chroma_memory = None
+
+@cache
 def get_chroma_memory_client():
-    global _chroma_memory
-    if _chroma_memory is None:
-        db_path = str(MEMORY_PATH)
-        _chroma_memory = chromadb.PersistentClient(path=db_path)
-    return _chroma_memory
+    return chromadb.PersistentClient(path=str(MEMORY_PATH))
 
 
 class UserMemory:
-    def __init__(self, user_unique_id: str, groq_client=None, model_name: str = MODEL):
+    def __init__(self, user_unique_id: str, complete=completion, model_name: str = MODEL):
         self.user_id = user_unique_id
-        if not groq_client:
-            from groq import Groq
-            self.groq_client = Groq(api_key=GROQ_KEY)
-        else:
-            self.groq_client = groq_client
+        self.complete = complete
         self.model_name = model_name
         
         # User-specific directory
-        self.user_dir = os.path.join(BASE_USERS_DIR, self.user_id)
+        self.user_dir = os.path.join(USERS_PATH, self.user_id)
         os.makedirs(self.user_dir, exist_ok=True)
         
         self.soul_file = os.path.join(self.user_dir, "soul.txt")
@@ -94,7 +73,7 @@ class UserMemory:
         formatted = "\n".join([f"{t['role'].upper()}: {t['content']}" for t in turns])
         prompt = MEMORY_DISTILL_PROMPT.format(formatted=formatted)
 
-        res = self.groq_client.chat.completions.create(
+        res = self.complete(
             model=self.model_name,
             messages=[{"role": "user", "content": prompt}],
             max_tokens=300,
@@ -127,10 +106,11 @@ class UserMemory:
         # Semantic
         q_vec = self.embed([query])[0]
         sem_top = []
-        if self.collection.count() > 0:
+        count = self.collection.count()
+        if count > 0:
             results = self.collection.query(
                 query_embeddings=[q_vec],
-                n_results=min(TOP_K, self.collection.count()),
+                n_results=min(TOP_K, count),
                 include=["documents", "distances"]
             )
             if results["documents"]:

@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, Column, Integer, String, Boolean, Text, DateTime, ForeignKey, JSON
+from sqlalchemy import create_engine, Column, Integer, String, Boolean, Text, DateTime, ForeignKey, JSON, Index
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 from datetime import datetime
@@ -24,6 +24,8 @@ Base = declarative_base()
 
 
 class User(Base):
+    deletion_requested_at = Column(DateTime, nullable=True)
+    __table_args__ = (Index("ix_users_pending_deletion", deletion_requested_at, postgresql_where=deletion_requested_at.is_not(None)),)
     __tablename__ = "users"
     id           = Column(Integer, primary_key=True, index=True)
     firebase_uid = Column(String(255), unique=True, nullable=True)

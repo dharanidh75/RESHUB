@@ -1,7 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
-from firebase_admin import auth as firebase_auth
 
 from database import get_db, User
 from auth import get_current_user, verified_claims
@@ -46,5 +45,5 @@ def delete_profile_pic(current_user: User = Depends(get_current_user)):
 @router.post("/delete-account")
 def delete_account(db: Session = Depends(get_db), current_user: User = Depends(get_current_user),
                    claims: dict = Depends(verified_claims)):
-    user_service.delete_account(db, current_user, claims, firebase_auth.delete_user)
+    user_service.delete_account(db, current_user, claims)
     return {"message": "Account deleted successfully"}

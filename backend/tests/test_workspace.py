@@ -171,3 +171,86 @@ class WorkspaceTests(TestCase):
         self.assertEqual(run("create_todo", "Read notes"), "success")
         self.assertEqual(run("delete_todo", "Read"), "ambiguous")
         self.assertEqual(run("delete_todo", "Read notes"), "success")
+
+    def test_failed_intent_has_no_external_effect(self):
+        delete, purge = Mock(), Mock()
+        with patch.object(self.db, "commit", side_effect=RuntimeError), self.assertRaises(RuntimeError):
+            delete_account(self.db, self.user, {"uid": "one", "auth_time": time()}, delete, purge)
+        delete.assert_not_called()
+        purge.assert_not_called()
+        self.assertIsNone(self.user.deletion_requested_at)
+
+    def test_final_commit_failure_retries_without_cross_user_cleanup(self):
+        from sqlalchemy.orm import sessionmaker
+        from user_service import retry_pending
+        import account_cleanup
+        for name in ["uploads/1", "uploads/2", "uploads/3", "memory/uid", "memory/other", "profiles"]:
+            path = self.root / name
+            path.mkdir(parents=True, exist_ok=True)
+            (path / "1.png").touch()
+        (self.root / "profiles/2.png").touch()
+        commit = self.db.commit
+        identity = Mock()
+
+        def fail_final_commit():
+            if identity.called:
+                raise RuntimeError("simulated commit failure")
+            commit()
+
+        with patch.multiple(account_cleanup, UPLOAD_ROOT=self.root / "uploads",
+                            PROFILE_ROOT=self.root / "profiles", USERS_PATH=self.root / "memory"), \
+                patch.object(account_cleanup, "purge_vectors") as vectors:
+            with patch.object(self.db, "commit", side_effect=fail_final_commit), self.assertRaises(ServiceError):
+                delete_account(self.db, self.user, {"uid": "one", "auth_time": time()}, identity)
+            vectors.assert_called_once_with("uid", [1, 2])
+            with self.assertRaises(ServiceError):
+                resolve_user(self.db, {"uid": "one"})
+            self.db.close()
+            retry_pending(sessionmaker(self.engine), identity)
+            self.assertEqual(identity.call_count, 2)
+            self.assertIsNone(self.db.get(User, 1))
+        for name in ["uploads/1", "uploads/2", "memory/uid", "profiles/1.png"]:
+            self.assertFalse((self.root / name).exists())
+        for name in ["uploads/3/1.png", "memory/other/1.png", "profiles/2.png"]:
+            self.assertTrue((self.root / name).exists())
+
+    def test_cleanup_rejects_untrusted_paths(self):
+        from account_cleanup import remove_directory
+        (self.root / "link").symlink_to(self.root, target_is_directory=True)
+        for key in ["..", ".", "../outside", "link", "/tmp"]:
+            with self.assertRaises(ValueError):
+                remove_directory(self.root, key)
+
+    def test_graph_greeting_and_deleted_memory_job(self):
+        import asyncio
+        from agents.graph import run_graph
+        from sqlalchemy.orm import sessionmaker
+        from user_service import distill_if_active
+        providers = Mock()
+        result = run_graph("hello", "uid", "JD", self.db, 1, "session", providers=providers)
+
+        async def read():
+            return [token async for token in result["stream"]]
+
+        self.assertEqual(result["intent"], "greeting")
+        self.assertEqual(asyncio.run(read()), [result["final_answer"]])
+        providers.complete.assert_not_called()
+        providers.memory.assert_not_called()
+        with patch("database.SessionLocal", sessionmaker(self.engine)):
+            distill_if_active("missing", providers.distill, "batch")
+            providers.distill.assert_not_called()
+            distill_if_active("uid", providers.distill, "batch")
+            providers.distill.assert_called_once_with("batch")
+
+    def test_vector_cleanup_targets_only_owned_collections(self):
+        import sys
+        import account_cleanup
+        store, memory = Mock(), Mock()
+        store._collection_name.side_effect = lambda key: f"folder_{key}"
+        with patch.dict(sys.modules, {"rag.chroma_store": store, "agents.memory": memory}), \
+                patch.object(account_cleanup, "delete_collection") as delete:
+            account_cleanup.purge_vectors("uid", [1])
+            from unittest.mock import call
+            self.assertEqual(delete.call_args_list, [
+                call(store._get_client(), "folder_1"),
+                call(memory.get_chroma_memory_client(), "user_mem_uid")])

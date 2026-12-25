@@ -80,7 +80,7 @@ class FolderServiceTests(TestCase):
 
         client, collection = Mock(), Mock()
         def generate():
-            return generate_summary(self.db, 1, 1, collection, client, "fake")
+            return generate_summary(self.db, 1, 1, collection, client.chat.completions.create, "fake")
 
         self.assertEqual(generate()["status"], "empty")
         client.chat.completions.create.assert_not_called()
@@ -107,5 +107,5 @@ class FolderServiceTests(TestCase):
         client = Mock()
         client.chat.completions.create.side_effect = respond
         with self.assertRaises(MissingFolder):
-            generate_summary(self.db, 1, 1, Mock(), client, "fake")
+            generate_summary(self.db, 1, 1, Mock(), client.chat.completions.create, "fake")
         self.assertEqual(self.db.query(Note).count(), 1)

@@ -5,14 +5,13 @@ Handles intent classification, routing, and tool call extraction.
 """
 
 import json
-from settings import MODEL, GROQ_KEY
-from groq import Groq
+from settings import MODEL
+from providers import AssistantProviders
 from agents.prompts import SYSTEM_PROMPT
 
 
 
-# Groq Client & Model Config
-_groq = Groq(api_key=GROQ_KEY)
+
 
 
 # ─── TOOL DEFINITIONS ──────────────────────────────────────────
@@ -153,7 +152,8 @@ def classify_and_route(state: dict) -> dict:
     if _is_greeting(state["user_message"]):
         return route("greeting", "Hi! How can I help with your research?")
 
-    msg = _groq.chat.completions.create(
+    providers = state.get("providers") or AssistantProviders()
+    msg = providers.complete(
         model=MODEL, tools=TOOLS, tool_choice="auto", temperature=0,
         messages=[{"role": "system", "content": SYSTEM_PROMPT}, *state["messages"][-5:]],
     ).choices[0].message
@@ -198,7 +198,7 @@ def _pending_question(tool: str, arg: str) -> str:
         ("create_folder",   "folder_name"): "What should the folder be named?",
         ("navigate_folder", "folder_name"): "Which folder would you like to open?",
         ("archive_folder",  "folder_name"): "Which folder would you like to archive?",
-        ("delete_folder",   "folder_name"): "Which folder would you like to permanently delete?",
+        ("delete_folder",   "folder_name"): "Which folder would you like to delete?",
         ("create_todo",     "todo_name"):   "What should the todo item be called?",
         ("delete_todo",     "todo_name"):   "Which todo should be deleted?",
         ("create_note",     "note_title"):  "What should the note title be?",

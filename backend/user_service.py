@@ -1,6 +1,8 @@
 import logging
 import time
 from uuid import uuid4
+from datetime import datetime, timezone
+from account_cleanup import purge_data, delete_identity as remove_identity
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -19,9 +21,13 @@ def resolve_user(db: Session, claims: dict) -> User:
         raise ServiceError(401, "Invalid identity")
     user = repo.by_uid(db, uid)
     if user is not None:
+        if user.deletion_requested_at is not None:
+            raise ServiceError(409, "Account deletion is pending.")
         if not user.unique_id:
             with transaction(db):
                 user = repo.lock_user(db, uid)
+                if user is None or user.deletion_requested_at is not None:
+                    raise ServiceError(409, "Account unavailable.")
                 if not user.unique_id:
                     user.unique_id = str(uuid4())
         return user
@@ -38,7 +44,7 @@ def resolve_user(db: Session, claims: dict) -> User:
             db.add(user)
     except IntegrityError as exc:
         user = repo.by_uid(db, uid)
-        if user is None:
+        if user is None or user.deletion_requested_at is not None:
             raise ServiceError(409, "Account registration conflict") from exc
     return user
 
@@ -61,19 +67,58 @@ def rename(db: Session, user: User, name: str | None):
         return profile(user)
 
 
-def delete_account(db: Session, user: User, claims: dict, delete_identity):
-    age = time.time() - claims.get("auth_time", 0)
-    if claims.get("uid") != user.firebase_uid or not 0 <= age <= 300:
-        raise ServiceError(401, "Recent authentication required. Please re-authenticate.")
-    path = picture_path(user.id)
-    uid = user.firebase_uid
+def finish_deletion(db: Session, user_id: int, delete_identity, purge=purge_data) -> bool:
+    # The marker was committed separately. A crash here leaves a resumable job.
     with transaction(db):
+        user = repo.pending_user(db, user_id)
+        if user is None:
+            return False
+        folders = repo.owned_folder_ids(db, user_id)
+        uid, memory_id = user.firebase_uid, user.unique_id
         repo.remove_user(db, user)
-        try:
-            delete_identity(uid)
-        except Exception as exc:
-            raise ServiceError(503, "Identity deletion failed. Please retry.") from exc
+        delete_identity(uid)
+        purge(user_id, memory_id, folders)
+    return True
+
+
+def delete_account(db: Session, user: User, claims: dict, delete_identity=remove_identity, purge=purge_data):
+    age = time.time() - claims.get("auth_time", 0)
+    uid, user_id = user.firebase_uid, user.id
+    if not uid or claims.get("uid") != uid or not 0 <= age <= 300:
+        raise ServiceError(401, "Recent authentication required. Please re-authenticate.")
+    with transaction(db):
+        locked = repo.lock_user(db, uid)
+        if locked is None or locked.id != user_id:
+            raise ServiceError(409, "Account unavailable.")
+        if locked.deletion_requested_at is None:
+            locked.deletion_requested_at = datetime.now(timezone.utc).replace(tzinfo=None)
     try:
-        path.unlink(missing_ok=True)
-    except OSError:
-        logging.error("profile_picture_cleanup_failed")
+        if finish_deletion(db, user_id, delete_identity, purge):
+            return
+    except Exception as exc:
+        logging.error("account_cleanup_pending error=%s", type(exc).__name__)
+    raise ServiceError(503, "Deletion accepted. Cleanup is pending and will retry automatically.")
+
+
+def retry_pending(factory, delete_identity, purge=purge_data):
+    with factory() as db:
+        ids = repo.pending_ids(db)
+    for user_id in ids:
+        try:
+            with factory() as db:
+                finish_deletion(db, user_id, delete_identity, purge)
+        except Exception as exc:
+            logging.error("account_cleanup_retry_failed error=%s", type(exc).__name__)
+
+
+def memory_context(db, key, provider, message):
+    if not key or repo.active_memory_owner(db, key) is None:
+        return ""
+    return provider(key).hybrid_retrieve(message)
+
+
+def distill_if_active(key, distill, *batch):
+    from database import SessionLocal
+    with SessionLocal() as db:
+        if key and repo.active_memory_owner(db, key) is not None:
+            distill(*batch)

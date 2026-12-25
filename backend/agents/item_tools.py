@@ -1,10 +1,14 @@
 from database import Note, Task
-from folder_repository import find_folder
+from folder_service import FolderService, MissingFolder
 from item_service import ItemService
 
 
 def item_tool(tool: str, args: dict, db, folder_id: int | None, owner: int) -> dict:
-    if folder_id is None or find_folder(db, folder_id, owner) is None:
+    try:
+        if folder_id is None:
+            raise MissingFolder()
+        FolderService(db, owner).get(folder_id)
+    except MissingFolder:
         return {"status": "error", "message": "Open a project folder first."}
     task = tool.endswith("_todo")
     model, field, arg = (Task, "text", "todo_name") if task else (Note, "title", "note_title")

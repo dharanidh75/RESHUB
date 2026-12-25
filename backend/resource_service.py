@@ -85,3 +85,13 @@ class ResourceService:
             if row is None:
                 raise ServiceError(404, "Resource not found")
             self.db.delete(row)
+
+
+def project_headers(db: Session, owner: int, folder_id: int):
+    from folder_repository import resource_headers
+    return resource_headers(db, folder_id, owner)
+
+
+def project_evidence(db: Session, owner: int, folder_id: int, question: str, retrieve):
+    ids = repo.searchable_ids(db, folder_id, owner)
+    return retrieve(folder_id, question, ids) if ids else []

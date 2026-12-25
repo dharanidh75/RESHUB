@@ -29,8 +29,8 @@ def retrieve(collection, embed, query, limit, *, where=None):
         for rank, (key, doc, meta) in enumerate(zip(result["ids"][0], result["documents"][0],
                                                      result["metadatas"][0])):
             hits[key] = (doc, meta or {}, 1 / (rank + 1))
-    except Exception:
-        logging.exception("Semantic retrieval unavailable")
+    except Exception as exc:
+        logging.warning("semantic_retrieval_failed error=%s", type(exc).__name__)
     if keywords and len(hits) < count:
         words = sorted(keywords, key=lambda t: (-len(t), t))[:3]
         variants = sorted({v for w in words for v in (w, w.upper(), w.title())})
@@ -40,8 +40,8 @@ def retrieve(collection, embed, query, limit, *, where=None):
                                     limit=size, include=["documents", "metadatas"])
             for key, doc, meta in zip(result["ids"], result["documents"], result["metadatas"]):
                 hits.setdefault(key, (doc, meta or {}, 0))
-        except Exception:
-            logging.exception("Keyword retrieval unavailable")
+        except Exception as exc:
+            logging.warning("keyword_retrieval_failed error=%s", type(exc).__name__)
 
     def score(hit):
         doc, _, semantic = hit

@@ -22,3 +22,13 @@ class Boundaries(unittest.TestCase):
                 if isinstance(node, ast.ImportFrom):
                     self.assertNotIn((node.module or "").split(".")[0], {"routers","fastapi","starlette"},
                                      f"{path.name}:{node.lineno}")
+
+    def test_agent_and_document_boundaries(self):
+        for file in ["agents/graph.py", "agents/item_tools.py", "agents/classifier.py", "routers/document.py"]:
+            for node in ast.walk(ast.parse((ROOT / file).read_text(encoding="utf8"))):
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    names = [node.module or ""] if isinstance(node, ast.ImportFrom) else [a.name for a in node.names]
+                    for name in names:
+                        self.assertFalse(name.endswith("_repository") or name.split(".")[0] in
+                                         {"chromadb", "groq", "duckduckgo_search", "sqlalchemy"} or
+                                         name == "rag.chroma_store", f"{file}:{node.lineno}")

@@ -13,18 +13,18 @@ ROOT = Path(__file__).resolve().parents[1]
 class RoutingTests(TestCase):
     def setUp(self):
         self.client = Mock()
-        with patch.dict(sys.modules, groq=Obj(Groq=lambda **kw: self.client)):
-            self.route = runpy.run_path(str(ROOT / "agents/classifier.py"))["classify_and_route"]
+        from agents.classifier import classify_and_route
+        self.route = lambda state: classify_and_route({**state, "providers": self.client})
 
     def classify(self, content="", calls=()):
         msg = Obj(content=content, tool_calls=calls)
-        self.client.chat.completions.create.return_value = Obj(choices=[Obj(message=msg)])
+        self.client.complete.return_value = Obj(choices=[Obj(message=msg)])
         return self.route(dict(user_message="question", folder_id=2,
                                messages=[dict(role="user", content="question")]))
 
     def test_greeting_skips_model(self):
         self.assertEqual(self.route({"user_message": "hello"})["intent"], "greeting")
-        self.client.chat.completions.create.assert_not_called()
+        self.client.complete.assert_not_called()
 
     def test_intents(self):
         for intent in ("general", "search", "rag"):
