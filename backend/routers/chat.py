@@ -20,7 +20,6 @@ from history_service import save_turn
 from auth import get_current_user, User
 from routers.folder_access import get_folder_or_404
 from database import get_db
-from rag.chroma_store import query_documents
 from agents.graph import run_graph
 
 router = APIRouter(tags=["chat"])
@@ -75,11 +74,6 @@ async def folder_chat(
     session_id = _ensure_session(body.session_id)
 
     async def event_generator():
-        yield f"data: {json.dumps({'type': 'status', 'message': 'Retrieving project resources...'})}\n\n"
-        await asyncio.sleep(0.01)
-        chunks = await asyncio.to_thread(query_documents, folder_id, body.message, 5)
-        rag_context = "\n\n---\n\n".join(chunks) if chunks else ""
-
         yield f"data: {json.dumps({'type': 'status', 'message': 'Processing intent...'})}\n\n"
         await asyncio.sleep(0.01)
         result = await asyncio.to_thread(run_graph, 
@@ -90,11 +84,11 @@ async def folder_chat(
             user_id=user.id,
             session_id=session_id,
             folder_id=folder_id,
-            rag_context=rag_context,
+            rag_context="",
         )
 
         intent  = result["intent"]
-        sources = len(chunks)
+        sources = len(result.get("context_docs", []))
 
         if intent == "search":
             yield f"data: {json.dumps({'type': 'status', 'message': 'Searching the web...'})}\n\n"

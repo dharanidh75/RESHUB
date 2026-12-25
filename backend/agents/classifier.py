@@ -8,7 +8,7 @@ import os
 import json
 from dotenv import load_dotenv
 from groq import Groq
-from agents.prompts import SYSTEM_PROMPT, CHAT_SYSTEM_PROMPT_TEMPLATE
+from agents.prompts import SYSTEM_PROMPT
 
 load_dotenv()
 
@@ -147,112 +147,51 @@ TOOL_REQUIRED_ARG: dict[str, str | None] = {
 
 
 def classify_and_route(state: dict) -> dict:
-    """
-    Classifies the user's intent and routes to either a tool call,
-    a RAG query, a greeting, or requests missing tool arguments.
-    """
-    messages = list(state["messages"])
+    def route(intent, answer="", tool=None, arg=None, args=None):
+        return {**state, "intent": intent, "pending_tool": tool, "pending_arg": arg,
+                "tool_args": args or {}, "final_answer": answer}
 
-    # If pending, inject reminder so LLM treats latest reply as the missing arg
-    if state.get("pending_tool"):
-        reminder = {
-            "role": "system",
-            "content": (
-                f"PENDING STATE: You previously asked for '{state['pending_arg']}' "
-                f"required by '{state['pending_tool']}'. "
-                "The user's latest message IS that answer — extract it and call the tool now."
-            ),
-        }
-        messages = messages[:-1] + [reminder, messages[-1]]
+    if _is_greeting(state["user_message"]):
+        return route("greeting", "Hi! How can I help with your research?")
 
-    username = state.get("username", "user")
-    chat_sys = CHAT_SYSTEM_PROMPT_TEMPLATE.format(USER_ID=username)
-    sys_msg = f"{SYSTEM_PROMPT}\n\n{chat_sys}"
-
-    if state.get("memory_context"):
-        sys_msg += f"\n\n[What you know about {username} — only use if relevant]\n{state['memory_context']}"
-
-    if state.get("rag_context"):
-        sys_msg += f"\n\n[Retrieved resource context]:\n{state['rag_context']}"
-        
-    groq_messages = [{"role": "system", "content": sys_msg}]
-    for m in messages:
-        groq_messages.append({"role": m["role"], "content": m["content"]})
+    msg = _groq.chat.completions.create(
+        model=MODEL, tools=TOOLS, tool_choice="auto", temperature=0,
+        messages=[{"role": "system", "content": SYSTEM_PROMPT}, *state["messages"][-5:]],
+    ).choices[0].message
+    clarify = route("pending", "Please specify one action and its target.")
+    if msg.tool_calls:
+        if len(msg.tool_calls) != 1:
+            return clarify
+        call = msg.tool_calls[0].function
+        if call.name not in TOOL_REQUIRED_ARG:
+            return clarify
+        try:
+            args = json.loads(call.arguments)
+        except (TypeError, ValueError):
+            return clarify
+        key = TOOL_REQUIRED_ARG[call.name]
+        if not isinstance(args, dict) or set(args) - ({key} if key else set()):
+            return clarify
+        if key:
+            value = args.get(key)
+            if not isinstance(value, str) or not value.strip():
+                return route("pending", _pending_question(call.name, key), call.name, key)
+            args[key] = value.strip()
+        return route("tool_call", tool=call.name, arg=key, args=args)
 
     try:
-        resp = _groq.chat.completions.create(
-            model=MODEL,
-            messages=groq_messages,
-            tools=TOOLS,
-            tool_choice="auto",
-            temperature=0.1
-        )
-        msg = resp.choices[0].message
-    except Exception as e:
-        error_msg = str(e).lower()
-        if "brave_search" in error_msg or "tool_use_failed" in error_msg:
-            # Catch LLaMA 3.1 hallucinated brave_search and force RAG
-            return {
-                **state,
-                "intent": "rag",
-                "pending_tool": None,
-                "pending_arg": None,
-                "tool_args": {},
-                "final_answer": ""
-            }
-        raise e
-
-    # ── Tool-call path ────────────────────────────────────────────────
-    if msg.tool_calls:
-        tc = msg.tool_calls[0]
-        tool_name = tc.function.name
-        args = json.loads(tc.function.arguments)
-
-        req = TOOL_REQUIRED_ARG.get(tool_name)
-
-        # Validation — missing required arg → pending state
-        if req and not str(args.get(req, "")).strip():
-            question = _pending_question(tool_name, req)
-            return {
-                **state,
-                "intent":       "pending",
-                "pending_tool": tool_name,
-                "pending_arg":  req,
-                "tool_args":    args,
-                "final_answer": question,
-            }
-
-        return {
-            **state,
-            "intent":       "tool_call",
-            "pending_tool": tool_name,   # carried to executor
-            "pending_arg":  req,
-            "tool_args":    args,
-            "final_answer": "",
-        }
-
-    # ── Direct text reply ─────────────────────────────────────────────
-    reply = msg.content or ""
-
-    # Decide if this needs a web search (LLM said it doesn't know + no RAG)
-    needs_search = (
-        not state.get("rag_context")
-        and any(phrase in reply.lower() for phrase in [
-            "i don't know", "i'm not sure", "no information",
-            "cannot find", "not available", "outside my knowledge",
-        ])
-    )
-
-    intent = "search" if needs_search else ("greeting" if _is_greeting(state["user_message"]) else "rag")
-
-    return {
-        **state,
-        "intent":       intent,
-        "pending_tool": None,
-        "pending_arg":  None,
-        "tool_args":    {},
-        "final_answer": reply,
-    }
+        data = json.loads(msg.content or "")
+    except ValueError:
+        data = {}
+    intent = data.get("intent") if isinstance(data, dict) else None
+    if intent == "clarify":
+        return clarify
+    if intent == "search":
+        return route("search")
+    if intent == "general":
+        return route("general")
+    # Invalid model output never triggers a workspace mutation.
+    return route("rag" if state.get("folder_id") is not None else "general")
 
 
 def _pending_question(tool: str, arg: str) -> str:
@@ -273,3 +212,4 @@ def _is_greeting(text: str) -> bool:
     return text.strip().lower() in {
         "hi", "hello", "hey", "good morning", "good evening", "howdy", "thanks", "thank you"
     }
+

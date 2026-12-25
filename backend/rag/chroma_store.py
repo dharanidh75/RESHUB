@@ -82,20 +82,11 @@ def add_documents(folder_id: int, docs: list[str], metadatas: list[dict], ids: l
 
 
 def query_documents(folder_id: int, query: str, n_results: int = 5) -> list[str]:
+    from rag.retrieval import retrieve
+    import logging
     try:
-        collection = get_collection(folder_id)
-        count = collection.count()
-        print(f"[ChromaDB] folder_{folder_id} has {count} docs, querying: '{query[:60]}'")
-        if count == 0:
-            return []
-        query_embedding = get_embedding_fn()([query])[0]
-        results = collection.query(
-            query_embeddings=[query_embedding],
-            n_results=min(n_results, count),
-        )
-        docs = results["documents"][0] if results["documents"] else []
-        print(f"[ChromaDB] Returned {len(docs)} chunks")
-        return docs
-    except Exception as e:
-        print(f"[ChromaDB] query_documents failed for folder_{folder_id}: {e}")
+        return retrieve(get_collection(folder_id), lambda texts: get_embedding_fn()(texts),
+                        query, n_results)
+    except Exception:
+        logging.exception("Retrieval failed for folder %s", folder_id)
         return []
