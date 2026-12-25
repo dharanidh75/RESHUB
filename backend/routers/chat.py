@@ -19,7 +19,8 @@ from sqlalchemy.orm import Session
 from groq import Groq
 
 from auth import get_current_user, User
-from database import get_db, Folder, Note, ChatHistory
+from routers.folder_access import get_folder_or_404
+from database import get_db, Note, ChatHistory
 from rag.chroma_store import query_documents
 from agents.graph import run_graph
 
@@ -106,9 +107,7 @@ async def folder_chat(
     db:   Session = Depends(get_db),
     user: User    = Depends(get_current_user),
 ):
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
-    if not folder:
-        raise HTTPException(404, "Folder not found")
+    get_folder_or_404(folder_id, user, db)
 
     session_id = _ensure_session(body.session_id)
 

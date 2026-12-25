@@ -2,7 +2,8 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, BackgroundTasks
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
-from database import get_db, Resource, Folder
+from routers.folder_access import get_folder_or_404
+from database import get_db, Resource
 from index_jobs import index_resource
 from auth import get_current_user, User
 import magic
@@ -26,13 +27,6 @@ ALLOWED_MIME: dict[str, set[str]] = {
 
 def resource_dict(r: Resource):
     return {"id": r.id, "filename": r.filename, "indexed": r.indexed, "uploaded_at": str(r.uploaded_at)}
-
-
-def get_folder_or_404(folder_id: int, user: User, db: Session) -> Folder:
-    f = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
-    if not f:
-        raise HTTPException(404, "Folder not found")
-    return f
 
 
 def _safe_filename(filename: str) -> str:
