@@ -26,23 +26,40 @@ class ResourceService:
         if not folder:
             raise ServiceError(404, "Folder not found")
 
-    def list(self):
+    def list(self, after_id=0, limit=None):
         self.authorize()
-        return [view(row) for row in repo.resources(self.db, self.folder_id)]
+        return [view(row) for row in repo.resources(self.db, self.folder_id, after_id, limit)]
 
     def upload(self, filename: str, stream: BinaryIO):
         self.authorize()
-        name, path = self.storage.store(self.folder_id, filename, stream)
+        name, data, digest = self.storage.prepare(filename, stream)
+        path = None
         try:
             with transaction(self.db):
                 self.authorize(lock=True)
-                row = Resource(filename=name, filepath=str(path), folder_id=self.folder_id)
+                if repo.duplicate(self.db, self.folder_id, digest):
+                    raise ServiceError(409, "This file already exists in this folder.")
+                path = self.storage.store(self.folder_id, name, data)
+                row = Resource(filename=name, filepath=str(path), folder_id=self.folder_id,
+                               content_sha256=digest)
                 self.db.add(row)
                 self.db.flush()
                 return view(row)
         except Exception:
-            self.storage.discard(path)
+            if path is not None:
+                self.storage.discard(path)
             raise
+
+    def retry(self, resource_id: int):
+        with transaction(self.db):
+            self.authorize(lock=True)
+            row = repo.resource(self.db, self.folder_id, resource_id, lock=True)
+            if row is None:
+                raise ServiceError(404, "Resource not found")
+            if row.indexed is not None:
+                raise ServiceError(409, "Only failed indexing jobs can be retried.")
+            row.indexed = False
+            return view(row)
 
     def download(self, resource_id: int):
         self.authorize()

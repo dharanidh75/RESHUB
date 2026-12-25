@@ -228,6 +228,20 @@ function ProjectFolder() {
   };
 
   /* ── Resource handlers ──────────────────────────────────────────────────── */
+  const handleRetry = async (event, id) => {
+    event.stopPropagation();
+    setLoadingRes(id);
+    try {
+      const updated = await api.retryResource(folderId, id);
+      setResources(rows => rows.map(row => row.id === id ? updated : row));
+      showToast("Indexing restarted.");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      setLoadingRes(null);
+    }
+  };
+
   const handleUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -700,6 +714,16 @@ function ProjectFolder() {
                             </span>
                           </div>
                           <div className="file-card-actions">
+                            {r.indexed === null && (
+                              <button
+                                type="button"
+                                className="file-card-action-btn"
+                                onClick={e => handleRetry(e, r.id)}
+                                disabled={loadingRes !== null || deletingRes === r.id}
+                                aria-label={`Retry indexing ${r.filename}`}
+                                title="Retry indexing"
+                              >↻</button>
+                            )}
                             <button
                               className="file-card-action-btn download"
                               onClick={(e) => handleDownloadResource(e, r)}

@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, Column, Integer, String, Boolean, Text, DateTime, ForeignKey, JSON, Index
+from sqlalchemy import create_engine, Column, Integer, String, Boolean, Text, DateTime, ForeignKey, JSON, Index, text, CheckConstraint
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 from datetime import datetime
@@ -41,6 +41,9 @@ class User(Base):
 
 class Folder(Base):
     __tablename__ = "folders"
+    __table_args__ = (
+        Index("ix_folders_scope", "user_id", "deleted_at", "created_at", "id"),
+    )
     id          = Column(Integer, primary_key=True, index=True)
     name        = Column(String(200), nullable=False)
     description = Column(Text, nullable=True)
@@ -58,8 +61,17 @@ class Folder(Base):
 
 class Resource(Base):
     __tablename__ = "resources"
+    __table_args__ = (
+        Index("ix_resources_scope", "folder_id", "deleted_at", "id"),
+        Index("ix_resources_pending", "id", postgresql_where=text("indexed IS FALSE AND deleted_at IS NULL"),
+              sqlite_where=text("indexed IS FALSE AND deleted_at IS NULL")),
+        Index("uq_resources_active_digest", "folder_id", "content_sha256", unique=True,
+              postgresql_where=text("deleted_at IS NULL"), sqlite_where=text("deleted_at IS NULL")),
+    )
     id          = Column(Integer, primary_key=True, index=True)
     filename    = Column(String(255), nullable=False)
+    content_sha256 = Column(String(64), CheckConstraint(
+        "length(content_sha256) = 64", name="ck_resource_digest_length"), nullable=True)
     filepath    = Column(String(500), nullable=False)
     folder_id   = Column(Integer, ForeignKey("folders.id"), nullable=False)
     uploaded_at = Column(DateTime, default=datetime.utcnow)
@@ -70,6 +82,9 @@ class Resource(Base):
 
 class Note(Base):
     __tablename__ = "notes"
+    __table_args__ = (
+        Index("ix_notes_scope", "folder_id", "deleted_at", "id"),
+    )
     id         = Column(Integer, primary_key=True, index=True)
     title      = Column(String(300), nullable=False, default="Untitled Note")
     content    = Column(Text, nullable=True)
@@ -82,6 +97,9 @@ class Note(Base):
 
 class Task(Base):
     __tablename__ = "tasks"
+    __table_args__ = (
+        Index("ix_tasks_scope", "folder_id", "deleted_at", "id"),
+    )
     id          = Column(Integer, primary_key=True, index=True)
     text        = Column(String(500), nullable=False)
     completed   = Column(Boolean, default=False)
@@ -94,6 +112,9 @@ class Task(Base):
 
 class ChatHistory(Base):
     __tablename__ = "chat_history"
+    __table_args__ = (
+        Index("ix_chat_history_scope", "user_id", "folder_id", "session_id", "id"),
+    )
     id            = Column(Integer, primary_key=True, index=True)
     user_id       = Column(Integer, ForeignKey("users.id"), nullable=False)
     folder_id     = Column(Integer, ForeignKey("folders.id"), nullable=True)
@@ -111,6 +132,9 @@ class ChatHistory(Base):
 
 class ExternalResource(Base):
     __tablename__ = "external_resources"
+    __table_args__ = (
+        Index("ix_external_resources_scope", "folder_id"),
+    )
     id          = Column(Integer, primary_key=True, index=True)
     provider    = Column(String(50), nullable=False) # e.g., 'google_drive'
     external_id = Column(String(255), nullable=False)
@@ -123,6 +147,9 @@ class ExternalResource(Base):
 
 class Feedback(Base):
     __tablename__ = "feedback"
+    __table_args__ = (
+        Index("ix_feedback_scope", "message_id"),
+    )
     id         = Column(Integer, primary_key=True, index=True)
     message_id = Column(Integer, ForeignKey("chat_history.id"), nullable=False)
     user_id    = Column(Integer, ForeignKey("users.id"), nullable=False)
@@ -134,6 +161,9 @@ class Feedback(Base):
 
 class AuditLog(Base):
     __tablename__ = "audit_log"
+    __table_args__ = (
+        Index("ix_audit_log_scope", "user_id", "action", "created_at", "id"),
+    )
     id               = Column(Integer, primary_key=True, index=True)
     user_id          = Column(Integer, ForeignKey("users.id"), nullable=False)
     folder_id        = Column(Integer, ForeignKey("folders.id"), nullable=True)

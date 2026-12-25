@@ -1,3 +1,4 @@
+from hashlib import sha256
 import os
 from pathlib import Path
 from uuid import uuid4
@@ -42,7 +43,8 @@ class ResourceStorage:
             raise ServiceError(400, "Invalid file location")
         return resolved
 
-    def store(self, folder_id: int, filename: str, stream: BinaryIO):
+    @staticmethod
+    def prepare(filename: str, stream: BinaryIO):
         if not filename or len(filename) > 255:
             raise ServiceError(400, "Invalid filename")
         name = _safe_filename(filename)
@@ -56,6 +58,9 @@ class ResourceStorage:
             raise ServiceError(503, "File validation unavailable") from exc
         if detected not in ALLOWED_MIME[ext]:
             raise ServiceError(415, "File content does not match extension")
+        return name, data, sha256(data).hexdigest()
+
+    def store(self, folder_id: int, name: str, data: bytes):
         # Keep the original basename for source citations without collisions.
         path = self.checked(folder_id, self.root / str(folder_id) / uuid4().hex / name)
         path.parent.mkdir(parents=True, exist_ok=False)
@@ -65,7 +70,7 @@ class ResourceStorage:
         except Exception:
             self.discard(path)
             raise
-        return name, path
+        return path
 
     @staticmethod
     def discard(path: Path):
@@ -96,3 +101,11 @@ def save_picture(stream: BinaryIO, destination: Path):
         tmp.replace(destination)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def file_digest(path: Path):
+    digest = sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(65536), b""):
+            digest.update(block)
+    return digest.hexdigest()

@@ -147,6 +147,8 @@ export const api = {
     fd.append("file", file);
     return request("POST", `/folders/${folderId}/resources/`, fd, true);
   },
+  retryResource: (folderId, resourceId) =>
+    request("POST", `/folders/${folderId}/resources/${resourceId}/retry`),
   deleteResource: (folderId, resourceId) =>
     request("DELETE", `/folders/${folderId}/resources/${resourceId}`),
 

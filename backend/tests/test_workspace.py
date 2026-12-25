@@ -254,3 +254,63 @@ class WorkspaceTests(TestCase):
             self.assertEqual(delete.call_args_list, [
                 call(store._get_client(), "folder_1"),
                 call(memory.get_chroma_memory_client(), "user_mem_uid")])
+
+    def test_duplicate_scope_and_restore_conflict(self):
+        from folder_service import InvalidRestore
+        first = self.service.upload("first.txt", BytesIO(b"same content"))
+        with self.assertRaises(ServiceError) as error:
+            self.service.upload("renamed.txt", BytesIO(b"same content"))
+        self.assertEqual(error.exception.status, 409)
+        self.assertEqual(len(list(self.root.rglob("*.txt"))), 1)
+        ResourceService(self.db, 1, 2, self.files).upload("other.txt", BytesIO(b"same content"))
+        self.service.delete(first.id)
+        replacement = self.service.upload("new.txt", BytesIO(b"same content"))
+        with self.assertRaises(InvalidRestore):
+            FolderService(self.db, 1).undo(Mock())
+        self.assertEqual([r.id for r in self.service.list()], [replacement.id])
+        self.assertIsNotNone(self.db.get(Resource, first.id).deleted_at)
+
+    def test_cursor_and_failed_index_retry(self):
+        from index_jobs import index_resource, recover_pending
+        from sqlalchemy.orm import sessionmaker
+        factory = sessionmaker(self.engine)
+        url = "/folders/1/resources/"
+        first, second = [self.service.upload("name.txt", BytesIO(data)).id
+                         for data in (b"first content", b"second content")]
+        page = self.client.get(url, params={"after_id": first, "limit": 1})
+        self.assertEqual([r["id"] for r in page.json()], [second])
+        self.assertEqual(self.client.get(url + "?limit=101").status_code, 422)
+        index_resource(first, factory=factory, storage=self.files, indexer=Mock(side_effect=ValueError))
+        self.db.expire_all()
+        self.assertIsNone(self.db.get(Resource, first).indexed)
+        with patch.object(resources, "index_resource") as job:
+            self.assertEqual(self.client.post(f"/folders/3/resources/{first}/retry").status_code, 404)
+            self.assertEqual(self.client.post(f"{url}{first}/retry").status_code, 202)
+            self.assertEqual(self.client.post(f"{url}{first}/retry").status_code, 409)
+            job.assert_called_once_with(first)
+        self.service.delete(second)
+        with patch("index_jobs.index_resource") as replay:
+            recover_pending(factory)
+            replay.assert_called_once_with(first, factory=factory)
+        index = Mock(return_value=True)
+        for key in (first, first, second):
+            index_resource(key, factory=factory, storage=self.files, indexer=index)
+        index.assert_called_once()
+        self.db.expire_all()
+        self.assertTrue(self.db.get(Resource, first).indexed)
+
+    def test_legacy_digest_pass_preserves_duplicates_and_missing_files(self):
+        from backfill_uploads import backfill
+        from sqlalchemy.orm import sessionmaker
+        paths = [self.files.store(1, "old.txt", b"same legacy data") for _ in range(2)]
+        for path in [*paths, self.root / "1/missing.txt"]:
+            self.db.add(Resource(folder_id=1, filename="old.txt", filepath=str(path)))
+        self.db.commit()
+        factory = sessionmaker(self.engine)
+        self.assertEqual(backfill(factory, self.files),
+                         {"updated": 1, "duplicates_preserved": 1, "unavailable": 1})
+        self.assertEqual(backfill(factory, self.files), {"duplicates_preserved": 1, "unavailable": 1})
+        self.assertEqual(len(self.service.list()), 3)
+        self.assertTrue(all(path.is_file() for path in paths))
+        with self.assertRaises(ServiceError):
+            self.service.upload("new.txt", BytesIO(b"same legacy data"))

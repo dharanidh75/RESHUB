@@ -1,5 +1,5 @@
 from pathlib import Path
-from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -23,8 +23,18 @@ def resources_for(folder_id: int, user: User = Depends(get_current_user), db: Se
 
 
 @router.get("/")
-def list_resources(service: ResourceService = Depends(resources_for)) -> list[ResourceView]:
-    return service.list()
+def list_resources(service: ResourceService = Depends(resources_for),
+                   after_id: int = Query(0, ge=0),
+                   limit: int | None = Query(None, ge=1, le=100)) -> list[ResourceView]:
+    return service.list(after_id, limit)
+
+
+@router.post("/{resource_id}/retry", status_code=202)
+def retry_resource(resource_id: int, background_tasks: BackgroundTasks,
+                   service: ResourceService = Depends(resources_for)) -> ResourceView:
+    result = service.retry(resource_id)
+    background_tasks.add_task(index_resource, result.id)
+    return result
 
 
 @router.post("/", status_code=201)

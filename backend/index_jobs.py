@@ -18,19 +18,37 @@ def enqueue_restore(db, tasks, item, kind):
         tasks.add_task(index_resource, resource.id)
 
 
-def index_resource(resource_id):
+def index_resource(resource_id, *, factory=None, indexer=None, storage=None):
     from database import SessionLocal
     from resource_repository import indexing_target
     from transactions import transaction
 
-    with SessionLocal() as db, transaction(db):
+    from pathlib import Path
+    from storage import ResourceStorage
+    with (factory or SessionLocal)() as db, transaction(db):
         resource = indexing_target(db, resource_id)
         if resource is None:
             return
         try:
-            from rag.indexer import index_file
-            resource.indexed = index_file(resource.filepath, resource.folder_id, resource.id)
+            path = (storage or ResourceStorage()).checked(resource.folder_id, Path(resource.filepath))
+            if indexer is None:
+                from rag.indexer import index_file as indexer
+            if not indexer(str(path), resource.folder_id, resource.id):
+                raise ValueError("Indexing did not complete")
+            resource.indexed = True
         except Exception:
             logger.error("index_failed resource_id=%s", resource_id)
             resource.indexed = None
 
+
+
+def recover_pending(factory, limit=16):
+    """Replay committed uploads whose post-response task never ran."""
+    from resource_repository import pending_ids
+    with factory() as db:
+        ids = pending_ids(db, limit)
+    for resource_id in ids:
+        try:
+            index_resource(resource_id, factory=factory)
+        except Exception as exc:
+            logger.error("index_recovery_failed error=%s", type(exc).__name__)

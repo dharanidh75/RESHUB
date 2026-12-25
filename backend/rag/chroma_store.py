@@ -57,7 +57,16 @@ def get_collection(folder_id: int):
 
 def add_documents(folder_id: int, docs: list[str], metadatas: list[dict], ids: list[str]):
     collection = get_collection(folder_id)
-    collection.upsert(documents=docs, metadatas=metadatas, ids=ids)
+    # SQL excludes pending rows. Replace only this resource, including stale tail chunks.
+    scope = {"resource_id": metadatas[0]["resource_id"]}
+    collection.delete(where=scope)
+    try:
+        for start in range(0, len(ids), 128):
+            batch = slice(start, start + 128)
+            collection.upsert(documents=docs[batch], metadatas=metadatas[batch], ids=ids[batch])
+    except Exception:
+        collection.delete(where=scope)
+        raise
     logging.info("chunks_upserted count=%d", len(docs))
 
 

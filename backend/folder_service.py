@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 import folder_repository as repo
+from resource_repository import duplicate
 from database import AuditLog, Folder
 from folder_schemas import FolderCreate, FolderUpdate, FolderView
 from index_jobs import enqueue_restore
@@ -78,6 +79,9 @@ class FolderService:
                 raise InvalidRestore("Item not found or not deleted.")
             kind = log.target_type
             field = {"folder": "name", "note": "title", "task": "text", "resource": "filename"}[kind]
+            if kind == "resource" and item.content_sha256 and duplicate(
+                    self.db, item.folder_id, item.content_sha256):
+                raise InvalidRestore("An identical file already exists in this folder.")
             item.deleted_at = None
             enqueue_restore(self.db, tasks, item, kind)
             self.db.delete(log)

@@ -45,3 +45,16 @@ class IndexTests(unittest.TestCase):
             first, second = store.add_documents.call_args_list
             self.assertEqual(first, second)
             self.assertEqual(first.args[-1], ["r7_c0", "r7_c1"])
+
+    def test_partial_vector_write_is_cleaned_by_resource(self):
+        with patch.dict(sys.modules, chromadb=Mock()):
+            store = runpy.run_path(str(Path(__file__).resolve().parents[1] / "rag/chroma_store.py"))
+        collection = Mock()
+        collection.upsert.side_effect = [None, RuntimeError]
+        with patch.dict(store["add_documents"].__globals__, get_collection=lambda _: collection):
+            with self.assertRaises(RuntimeError):
+                store["add_documents"](1, ["text"] * 129, [{"resource_id": 7}] * 129,
+                                       [str(i) for i in range(129)])
+        self.assertEqual(collection.upsert.call_count, 2)
+        self.assertEqual(collection.delete.call_count, 2)
+        collection.delete.assert_called_with(where={"resource_id": 7})
