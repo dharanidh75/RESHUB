@@ -160,7 +160,7 @@ function ProjectFolder() {
 
   // Poll for resource indexing status
   useEffect(() => {
-    const hasPending = resources.some(r => !r.indexed);
+    const hasPending = resources.some(r => r.indexed === false);
     if (!hasPending || !folderId) return;
 
     const interval = setInterval(() => {
@@ -214,7 +214,7 @@ function ProjectFolder() {
     try {
       const res = await api.uploadResource(folderId, file);
       setResources((p) => [...p, res]);
-      showToast("✅ File uploaded and indexed!");
+      showToast("Uploaded. Indexing started.");
     } catch (err) {
       showToast(err.message, "error");
     } finally {
@@ -673,7 +673,7 @@ function ProjectFolder() {
                           <div className="file-card-info">
                             <span className="file-card-name">{r.filename}</span>
                             <span className={`resource-badge ${r.indexed ? "indexed" : "pending"}`}>
-                              {r.indexed ? "✓ Indexed" : "Indexing..."}
+                              {r.indexed ? "✓ Indexed" : r.indexed === null ? "Indexing failed" : "Indexing..."}
                             </span>
                           </div>
                           <div className="file-card-actions">

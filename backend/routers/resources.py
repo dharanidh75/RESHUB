@@ -2,7 +2,9 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, BackgroundTasks
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
-from database import get_db, Resource, Folder, SessionLocal
+from routers.folder_access import get_folder_or_404
+from database import get_db, Resource
+from index_jobs import index_resource
 from auth import get_current_user, User
 import magic
 import hashlib
@@ -25,13 +27,6 @@ ALLOWED_MIME: dict[str, set[str]] = {
 
 def resource_dict(r: Resource):
     return {"id": r.id, "filename": r.filename, "indexed": r.indexed, "uploaded_at": str(r.uploaded_at)}
-
-
-def get_folder_or_404(folder_id: int, user: User, db: Session) -> Folder:
-    f = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
-    if not f:
-        raise HTTPException(404, "Folder not found")
-    return f
 
 
 def _safe_filename(filename: str) -> str:
@@ -104,19 +99,7 @@ async def upload_resource(folder_id: int, background_tasks: BackgroundTasks, fil
     db.commit()
     db.refresh(resource)
 
-    def run_indexing_background(fp: str, f_id: int, r_id: int):
-        try:
-            from rag.indexer import index_file
-            index_file(fp, f_id, r_id)
-            with SessionLocal() as local_db:
-                res = local_db.query(Resource).filter(Resource.id == r_id, Resource.deleted_at.is_(None)).first()
-                if res:
-                    res.indexed = True
-                    local_db.commit()
-        except Exception as e:
-            print(f"[Indexing error] {e}")
-
-    background_tasks.add_task(run_indexing_background, filepath, folder_id, resource.id)
+    background_tasks.add_task(index_resource, resource.id)
 
     return resource_dict(resource)
 

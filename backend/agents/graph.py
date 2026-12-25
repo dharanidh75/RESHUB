@@ -456,6 +456,7 @@ def run_graph(
     from database import ChatHistory
     records = db.query(ChatHistory).filter(
         ChatHistory.session_id == session_id,
+        ChatHistory.folder_id == folder_id,
         ChatHistory.user_id == user_id
     ).order_by(ChatHistory.id.desc()).limit(20).all()
 

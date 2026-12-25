@@ -4,7 +4,7 @@ const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 async function getToken() {
   if (auth.currentUser) {
-    return await auth.currentUser.getIdToken(true); // Force refresh if needed
+    return await auth.currentUser.getIdToken();
   }
   return null;
 }
@@ -69,6 +69,7 @@ async function requestStream(method, path, body, onChunk, onMetadata, onStatus) 
   const reader = res.body.getReader();
   const decoder = new TextDecoder("utf-8");
   let buffer = "";
+  let answer = "";
 
   while (true) {
     const { value, done } = await reader.read();
@@ -84,7 +85,10 @@ async function requestStream(method, path, body, onChunk, onMetadata, onStatus) 
       const jsonStr = trimmed.slice(6);
       try {
         const data = jsonStr ? JSON.parse(jsonStr) : {};
-        if (data.type === "chunk") {
+        if (data.type === "delta") {
+          answer += data.text;
+          onChunk(answer);
+        } else if (data.type === "chunk") {
           onChunk(data.text);
         } else if (data.type === "metadata") {
           onMetadata(data);

@@ -1,7 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
+from folder_repository import folder_stats
+from routers.folder_access import get_folder_or_404
 from database import get_db, Folder
 from auth import get_current_user, User
 
@@ -45,7 +47,7 @@ def create_folder(body: FolderCreate, db: Session = Depends(get_db), user: User 
 
 
 @router.post("/undo")
-def undo_last_action(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def undo_last_action(background_tasks: BackgroundTasks, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from database import AuditLog, Folder, Note, Task, Resource
     from datetime import datetime, timedelta
     
@@ -73,6 +75,8 @@ def undo_last_action(db: Session = Depends(get_db), user: User = Depends(get_cur
     item = db.query(model_class).filter(model_class.id == log.target_id).first()
     if item and getattr(item, "deleted_at", None) is not None:
         item.deleted_at = None
+        from index_jobs import enqueue_restore
+        enqueue_restore(db, background_tasks, item, log.target_type)
         db.delete(log)
         db.commit()
         
@@ -93,17 +97,13 @@ def undo_last_action(db: Session = Depends(get_db), user: User = Depends(get_cur
 
 @router.get("/{folder_id}")
 def get_folder(folder_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
-    if not folder:
-        raise HTTPException(status_code=404, detail="Folder not found")
+    folder = get_folder_or_404(folder_id, user, db)
     return folder_dict(folder)
 
 
 @router.put("/{folder_id}")
 def update_folder(folder_id: int, body: FolderUpdate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
-    if not folder:
-        raise HTTPException(status_code=404, detail="Folder not found")
+    folder = get_folder_or_404(folder_id, user, db)
     if body.name:
         folder.name = body.name
     if body.description is not None:
@@ -116,9 +116,7 @@ def update_folder(folder_id: int, body: FolderUpdate, db: Session = Depends(get_
 
 @router.delete("/{folder_id}")
 def delete_folder(folder_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
-    if not folder:
-        raise HTTPException(status_code=404, detail="Folder not found")
+    folder = get_folder_or_404(folder_id, user, db)
     # Delete chroma collection for this folder
     try:
         from rag.chroma_store import delete_collection
@@ -149,24 +147,7 @@ def get_folder_stats(folder_id: int, db: Session = Depends(get_db), user: User =
     Returns resource, note, task, and chat counts for a folder.
     Used by the frontend profile page and any stats widgets.
     """
-    from database import Resource, Note, Task, ChatHistory
-    folder = db.query(Folder).filter(Folder.id == folder_id, Folder.user_id == user.id, Folder.deleted_at.is_(None)).first()
-    if not folder:
-        raise HTTPException(status_code=404, detail="Folder not found")
-
-    resource_count  = db.query(Resource).filter(Resource.folder_id == folder_id, Resource.deleted_at.is_(None)).count()
-    note_count      = db.query(Note).filter(Note.folder_id == folder_id, Note.deleted_at.is_(None)).count()
-    task_count      = db.query(Task).filter(Task.folder_id == folder_id, Task.deleted_at.is_(None)).count()
-    tasks_done      = db.query(Task).filter(Task.folder_id == folder_id, Task.completed.is_(True), Task.deleted_at.is_(None)).count()
-    chat_count      = db.query(ChatHistory).filter(ChatHistory.folder_id == folder_id).count()
-
-    return {
-        "folder_id":        folder_id,
-        "folder_name":      folder.name,
-        "resources":        resource_count,
-        "notes":            note_count,
-        "tasks_total":      task_count,
-        "tasks_completed":  tasks_done,
-        "tasks_pending":    task_count - tasks_done,
-        "chat_messages":    chat_count,
-    }
+    stats = folder_stats(db, folder_id, user.id)
+    if stats is None:
+        raise HTTPException(404, "Folder not found")
+    return stats
