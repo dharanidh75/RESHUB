@@ -77,7 +77,7 @@ def delete_collection(folder_id: int):
 
 def add_documents(folder_id: int, docs: list[str], metadatas: list[dict], ids: list[str]):
     collection = get_collection(folder_id)
-    collection.add(documents=docs, metadatas=metadatas, ids=ids)
+    collection.upsert(documents=docs, metadatas=metadatas, ids=ids)
     print(f"[ChromaDB] Added {len(docs)} chunks to {_collection_name(folder_id)}")
 
 

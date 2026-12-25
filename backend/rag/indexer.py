@@ -1,5 +1,4 @@
 import os
-import uuid
 # pyrefly: ignore [missing-import]
 from rag.chroma_store import add_documents
 
@@ -44,7 +43,7 @@ def index_file(filepath: str, folder_id: int, resource_id: int):
 
     if not text.strip():
         print(f"[Indexer] No text extracted from {filename}")
-        return
+        raise ValueError("No extractable text")
 
     chunks = _chunk_text(text)
     docs = chunks
@@ -52,7 +51,7 @@ def index_file(filepath: str, folder_id: int, resource_id: int):
         {"source": filename, "folder_id": folder_id, "resource_id": resource_id, "chunk": i}
         for i in range(len(chunks))
     ]
-    ids = [f"r{resource_id}_c{i}_{uuid.uuid4().hex[:6]}" for i in range(len(chunks))]
+    ids = [f"r{resource_id}_c{i}" for i in range(len(chunks))]
 
     add_documents(folder_id, docs, metadatas, ids)
-    print(f"[Indexer] Indexed {len(chunks)} chunks from {filename} into folder {folder_id}")
+    return True

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional
@@ -45,7 +45,7 @@ def create_folder(body: FolderCreate, db: Session = Depends(get_db), user: User 
 
 
 @router.post("/undo")
-def undo_last_action(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def undo_last_action(background_tasks: BackgroundTasks, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from database import AuditLog, Folder, Note, Task, Resource
     from datetime import datetime, timedelta
     
@@ -73,6 +73,8 @@ def undo_last_action(db: Session = Depends(get_db), user: User = Depends(get_cur
     item = db.query(model_class).filter(model_class.id == log.target_id).first()
     if item and getattr(item, "deleted_at", None) is not None:
         item.deleted_at = None
+        from index_jobs import enqueue_restore
+        enqueue_restore(db, background_tasks, item, log.target_type)
         db.delete(log)
         db.commit()
         

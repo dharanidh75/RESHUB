@@ -39,6 +39,10 @@ class ChatRequest(BaseModel):
 # Helpers
 # ─────────────────────────────────────────────
 
+def delta_event(token: str) -> str:
+    return "data: " + json.dumps({"type": "delta", "text": token}) + "\n\n"
+
+
 def _normalize(text: str) -> str:
     return re.sub(r'\b(a|an|the)\b\s*', '', text.lower()).strip()
 
@@ -70,7 +74,7 @@ def _save_history(db: Session, user_id: int, folder_id: Optional[int],
                   session_id: str, user_msg: str, answer: str, intent: str, sources: int):
     """Persist both turns to ChatHistory table."""
     try:
-        existing = db.query(ChatHistory).filter(ChatHistory.session_id == session_id).first()
+        existing = db.query(ChatHistory).filter_by(session_id=session_id, user_id=user_id, folder_id=folder_id).first()
         session_title = None
         if not existing:
             session_title = _generate_title(user_msg)
@@ -87,6 +91,7 @@ def _save_history(db: Session, user_id: int, folder_id: Optional[int],
         ))
         db.commit()
     except Exception as e:
+        db.rollback()
         print(f"[ChatHistory save error] {e}")
 
 
@@ -138,13 +143,9 @@ async def folder_chat(
         
         answer_acc = ""
         async for token in result["stream"]:
-            # Simulate smooth letter streaming since Gemini returns huge chunks
-            chunk_size = 2
-            for i in range(0, len(token), chunk_size):
-                chars = token[i:i+chunk_size]
-                answer_acc += chars
-                yield f"data: {json.dumps({'type': 'chunk', 'text': answer_acc})}\n\n"
-                await asyncio.sleep(0.01)
+            if token:
+                answer_acc += token
+                yield delta_event(token)
 
         _save_history(db, user.id, folder_id, session_id, body.message, answer_acc, intent, sources)
 
@@ -200,13 +201,9 @@ def global_chat(
     async def event_generator():
         answer_acc = ""
         async for token in result["stream"]:
-            # Simulate smooth letter streaming
-            chunk_size = 2
-            for i in range(0, len(token), chunk_size):
-                chars = token[i:i+chunk_size]
-                answer_acc += chars
-                yield f"data: {json.dumps({'type': 'chunk', 'text': answer_acc})}\n\n"
-                await asyncio.sleep(0.01)
+            if token:
+                answer_acc += token
+                yield delta_event(token)
 
         _save_history(db, user.id, None, session_id, body.message, answer_acc, intent, 0)
 
