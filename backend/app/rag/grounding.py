@@ -7,6 +7,7 @@ import re
 from pydantic import ValidationError
 from app.agents.prompts import GROUNDED_ANSWER, PROMPT_VERSION
 from app.schemas.agent import Answer
+from app.schemas.model_json import unwrap_json
 from app.core.settings import MODEL, RAG_CONTEXT_BYTES
 
 NO_EVIDENCE = "I couldn’t find supporting evidence in this project. Check the indexed files or rephrase the question."
@@ -24,7 +25,7 @@ def normalized(value):
 
 
 def render(payload, passages):
-    answer = Answer.model_validate_json(payload)
+    answer = Answer.model_validate_json(unwrap_json(payload))
     lines, cited = [], {}
     for claim in answer.claims:
         if claim.source > len(passages) or re.search(r"\[|\]|https?://", claim.text):

@@ -107,6 +107,17 @@ class IntegrationTests(TestCase):
         for key in range(1, 4):
             self.assertIn(f"{key}.pdf", note.content)
 
+        body.message = "iv'e uploaded some files in this folder, just read them and give me a quick summary on them"
+        provider.complete.return_value.choices[0].message.content = "invalid JSON"
+        metadata = asyncio.run(stream())[-1]
+        self.assertTrue(metadata["summary_saved"])
+        self.assertIn("Source excerpts", metadata["answer"])
+        for key in range(1, 4):
+            self.assertIn(f"{key}.pdf", metadata["answer"])
+            self.assertIn(f"Evidence {key}", metadata["answer"])
+        self.assertNotIn("invalid JSON", metadata["answer"])
+        self.assertNotIn("tools", provider.complete.call_args.kwargs)
+
     def test_json_provider_rejection(self):
         import httpx
         from groq import BadRequestError

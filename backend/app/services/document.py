@@ -7,6 +7,8 @@ from app.core.settings import MODEL
 from app.integrations.providers import collection_for as project_collection, completion
 from app.rag.evidence import active_filter
 from app.repositories.document import inputs
+from app.schemas.model_json import unwrap_json
+from app.services.extracts import extract_report, highlights
 from app.schemas.document import Outline, Report
 from app.services.folder import FolderService, MissingFolder
 
@@ -61,7 +63,7 @@ class ReportBuilder:
                 response_format={"type": "json_object"},
                 messages=[{"role": "system", "content": SYSTEM + "\n" + brief},
                           {"role": "user", "content": json.dumps(sources, ensure_ascii=False)}])
-            outline = Outline.model_validate_json(reply.choices[0].message.content or "")
+            outline = Outline.model_validate_json(unwrap_json(reply.choices[0].message.content or ""))
             for section in outline.sections:
                 for item in section.findings:
                     if item.source not in sources or item.quote not in sources[item.source]:
@@ -102,7 +104,17 @@ def prepare_document(db, owner, folder_id, mode="detailed", collection_for=proje
         sources, labels, partial = evidence(db, owner, folder_id, collection_for)
         if not sources:
             raise ServiceError(422, "Add notes or wait for searchable resources first.")
-        report = ReportBuilder(complete, model).build(sources, labels, partial, mode)
+        if mode == "quick" and len(sources) > GROUP:
+            # Keep one representative passage per document in a single model request.
+            chosen = list(highlights(sources, labels))[:GROUP]
+            sources = {key: sources[key] for key, _ in chosen}
+            partial = True
+        try:
+            report = ReportBuilder(complete, model).build(sources, labels, partial, mode)
+        except ServiceError as exc:
+            if exc.status != 502:
+                raise
+            report = extract_report(sources, labels, mode)
         return folders.get(folder_id), report
     except MissingFolder as exc:
         raise ServiceError(404, "Folder not found") from exc

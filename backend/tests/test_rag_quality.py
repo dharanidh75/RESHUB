@@ -91,6 +91,14 @@ class QualityTests(TestCase):
         self.assertGreaterEqual(scores["MRR@3"], .9)
         self.assertEqual(scores["citation_accuracy"], 1)
 
+    def test_fenced_json_still_checks_quotes(self):
+        from app.rag.grounding import render
+        doc = Passage("a", "[notes, chunk 1]", "Reliable baseline")
+        payload = '```json\n{"claims":[{"source":1,"quote":"Reliable baseline","text":"Finding"}]}\n```'
+        self.assertEqual(render(payload, [doc])[1], [doc])
+        with self.assertRaises(ValueError):
+            render(payload.replace("Reliable", "Unsupported"), [doc])
+
     def test_invalid_citations_never_render(self):
         doc = Passage("a", "[notes, chunk 1]", "Reliable baseline")
         for change in [{"source": 0}, {"source": 2}, {"source": True}, {"quote": "Fabrication"},

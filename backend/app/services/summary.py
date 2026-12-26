@@ -23,4 +23,4 @@ def generate_summary(db, owner, folder_id, collection_for, complete, model, mode
             raise MissingFolder("Folder not found")
         ItemService(db, folder_id, Note).create(title=title, content=text)
     return {"status": "success", "summary_saved": True,
-            "message": f"Saved **{title}** to Notes.\n\n{text[:500]}"}
+            "message": f"Saved **{title}** to Notes.\n\n{text if mode == "quick" else text[:500]}"}

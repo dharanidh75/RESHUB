@@ -85,7 +85,8 @@ _FOLDER_WITH_TASKS = re.compile(
 
 # Only unambiguous whole-project requests can skip model-based intent selection.
 _SUMMARY = re.compile(
-    r"(?:(?:i(?:'ve|v'e| have) uploaded \d+ (?:files|pdfs|documents)[,.]? )?"
+    r"(?:(?:i(?:'ve|v'e| have) uploaded (?:some |several |\d+ )?(?:files|pdfs|documents)"
+    r"(?: in (?:this|the) (?:folder|project))?[,.]? (?:(?:just )?read them and )?)?"
     r"(?:you are asked to |can you |could you )?(?:please )?)"
     r"(?:(?:generate|create|give|write|provide|make|show)(?: me)? )?"
     r"(?:a |an |the )?(?:(?P<mode>quick|brief|detailed|technical|literature review|"
