@@ -19,3 +19,12 @@ data/
 chroma_memory_db/
 serviceAccountKey.json
 .venv/
+
+**/__pycache__/
+**/*.pyc
+**/.env*
+**/*.pem
+**/*.json
+**/*.sqlite*
+.coverage
+.ruff_cache/

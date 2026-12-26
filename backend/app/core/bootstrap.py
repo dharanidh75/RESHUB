@@ -42,9 +42,19 @@ def initialize():
     from app.models import Base
     from app.db.session import engine, create_tables
     from app.rag.chroma_store import _get_client
+    from app.services.readiness import Readiness
+    settings.validate_production()
     initialize_identity()
     if not set(inspect(engine).get_table_names()).intersection(Base.metadata.tables):
+        if settings.PRODUCTION:
+            raise RuntimeError("Run python -m scripts.prepare_db first")
         create_tables()
     check_schema(engine, Base.metadata)
-    _get_client().heartbeat()
+    paths = (settings.UPLOAD_ROOT, settings.PROFILE_ROOT, settings.USERS_PATH, settings.MEMORY_PATH)
+    for path in paths:
+        path.mkdir(parents=True, exist_ok=True)
+    probe = Readiness(engine, _get_client, paths)
+    if not probe.ready():
+        raise RuntimeError("Dependency unavailable")
     logger.info("startup_complete")
+    return probe

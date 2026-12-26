@@ -1,41 +1,37 @@
-version: '3.8'
-
 services:
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: reshub-backend
+    build: ./backend
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    env_file: ./backend/.env
+    environment:
+      PORT: "8000"
+      UPLOADS_DIR: /data/uploads
+      CHROMA_PATH: /data/chroma
+      MEMORY_PATH: /data/memory
+      USERS_PATH: /data/users
     volumes:
-      - chroma_data:/app/chroma_data
-      - uploads:/app/uploads
-    env_file:
-      - ./backend/.env
-    networks:
-      - reshub-network
+      - workspace:/data
     restart: unless-stopped
+    stop_grace_period: 90s
 
   frontend:
     build:
       context: ./frontend
-      dockerfile: Dockerfile
-    container_name: reshub-frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:?Set API origin}
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:?Set Firebase web configuration}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:?Required}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:?Required}
+        VITE_FIREBASE_STORAGE_BUCKET: ${VITE_FIREBASE_STORAGE_BUCKET:?Required}
+        VITE_FIREBASE_MESSAGING_SENDER_ID: ${VITE_FIREBASE_MESSAGING_SENDER_ID:?Required}
+        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:?Required}
     ports:
-      - "80:80"
+      - "127.0.0.1:80:80"
     depends_on:
-      - backend
-    networks:
-      - reshub-network
+      backend:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
-  chroma_data:
-    driver: local
-  uploads:
-    driver: local
-
-networks:
-  reshub-network:
-    driver: bridge
+  workspace:

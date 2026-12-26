@@ -15,7 +15,7 @@ from sqlalchemy import select, func
 
 def check(server, root):
     os.environ["DATABASE_URL"] = server.get_uri()
-    from app.models import Base, User, Folder, Resource, ChatHistory, Conversation
+    from app.models import User, Folder, Resource, ChatHistory, Conversation
     from app.db.session import engine, SessionLocal
     from app.services.resource import ResourceService
     from app.integrations.storage import ResourceStorage
@@ -26,7 +26,7 @@ def check(server, root):
         subprocess.run([sys.executable, "-m", "alembic", *args], check=True,
                        cwd=Path(__file__).resolve().parents[1])
 
-    Base.metadata.create_all(engine)
+    subprocess.run([sys.executable, "-m", "scripts.prepare_db"], check=True)
     migrate("upgrade", "head")
     migrate("downgrade", "base")
     migrate("upgrade", "head")

@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.core.api_errors import register_errors
 from app.core.bootstrap import initialize
-from app.routers import calendar_router, plans, auth_router, folders, resources, notes, tasks, chat, history, document, drive_router
+from app.routers import health, calendar_router, plans, auth_router, folders, resources, notes, tasks, chat, history, document, drive_router
 from app.core.settings import ORIGINS
 
 
@@ -29,7 +29,7 @@ async def maintenance_loop(stop: asyncio.Event, job, *args):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await run_in_threadpool(initialize)
+    app.state.readiness = await run_in_threadpool(initialize)
     stop = asyncio.Event()
     workers = [asyncio.create_task(maintenance_loop(stop, retry_pending, delete_identity)),
                asyncio.create_task(maintenance_loop(stop, recover_pending))]
@@ -51,6 +51,7 @@ def ping():
     return {"status": "alive"}
 
 
+app.include_router(health.router)
 app.include_router(auth_router.router)
 app.include_router(plans.router)
 app.include_router(calendar_router.router)

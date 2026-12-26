@@ -97,3 +97,12 @@ jobs:
           key: fastembed-minilm-v1-${{ hashFiles('backend/requirements.txt') }}
       - run: python -m pip install -r requirements.txt
       - run: python -m scripts.check_embeddings
+
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sh ops/smoke.sh

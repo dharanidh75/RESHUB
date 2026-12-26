@@ -34,3 +34,24 @@ RAG_TOP_K = 5
 RAG_CHUNK_SIZE = 500
 RAG_OVERLAP = 50
 RAG_CONTEXT_BYTES = 6000
+
+PRODUCTION = os.getenv("RESHUB_ENV", "development") == "production"
+
+
+def validate_production():
+    from urllib.parse import urlsplit
+    if not PRODUCTION:
+        return
+    if not DATABASE_URL or not DATABASE_URL.startswith(("postgresql://", "postgresql+psycopg2://")):
+        raise RuntimeError("Production requires PostgreSQL")
+    if not os.getenv("CORS_ORIGINS") or not ORIGINS:
+        raise RuntimeError("Set explicit CORS_ORIGINS")
+    for origin in ORIGINS:
+        url = urlsplit(origin)
+        if (url.scheme != "https" or not url.hostname or url.username is not None
+                or url.path or url.query or url.fragment or "*" in origin):
+            raise RuntimeError("Expected HTTPS origins without paths or credentials")
+    if not GROQ_KEY or not (FIREBASE_PATH or FIREBASE_B64 or os.getenv("GOOGLE_APPLICATION_CREDENTIALS")):
+        raise RuntimeError("Configure Groq and Firebase credentials")
+    if CHROMA_KEY and not (CHROMA_TENANT and CHROMA_DATABASE):
+        raise RuntimeError("Configure the Chroma tenant and database")
