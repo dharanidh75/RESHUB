@@ -1,3 +1,4 @@
+import PlanPanel from "./PlanPanel";
 import HistoryList from "./HistoryList";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -120,6 +121,7 @@ function ProjectFolder() {
   // Chat
   const [messages, setMessages] = useState([{ role: "bot", text: "👋 Hello! Ask me to summarize this project, generate a document, add tasks, or ask anything about your resources." }]);
   const [query, setQuery] = useState("");
+  const [planGoal, setPlanGoal] = useState(null);
   const [chatLoading, setChatLoading] = useState(false);
   const [sessionId, setSessionId] = useState(uuidv4());
 
@@ -459,6 +461,10 @@ function ProjectFolder() {
   const sendMessage = async () => {
     const text = query.trim();
     if (!text || chatLoading) return;
+    if (/^\/plan\b/i.test(text) || /\b(create|make|build|add|generate)\b.*\b(roadmap|\d+\s+(?:tasks|todos|to-dos))\b/is.test(text)) {
+      setPlanGoal(text.replace(/^\/plan\b/i, "").trim());
+      return;
+    }
 
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
@@ -977,7 +983,14 @@ function ProjectFolder() {
               </div>
 
               {/* ── Chat Input ─────────────────────────────────────────────── */}
-              <div className="chat_input_wrapper">
+              <button className="plan-open" disabled={chatLoading} onClick={() => setPlanGoal(query)}>Project plans</button>
+            {planGoal !== null && <PlanPanel initial={planGoal} onClose={() => setPlanGoal(null)}
+              folderId={Number(folderId)} key={folderId} onChange={() => {
+                api.getFolders().then(setAllFolders).catch(console.error);
+                api.getTasks(folderId).then(setTasks).catch(console.error);
+                api.getNotes(folderId).then(setNotes).catch(console.error);
+              }} />}
+            <div className="chat_input_wrapper">
                 <textarea
                   ref={textareaRef}
                   className="query_box"

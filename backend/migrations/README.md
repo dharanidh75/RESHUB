@@ -53,3 +53,20 @@ does not delete these legacy files. Account cleanup still handles legacy storage
 
 Downgrading to 0002_storage copies titles back to first messages and removes the
 new summaries. Back up the conversations table before downgrading.
+
+## M5 multi-step plans
+
+Stop old workers, back up PostgreSQL and run `python -m alembic upgrade head`
+before deploying the API. Revision 0004_agent_plans adds a table for plan previews,
+step receipts, and the optional PDF. No existing data is rewritten. Downgrade
+refuses to drop a populated table.
+
+Use Project plans or /plan in either chat. Preview and confirm the full plan.
+The client requests one ordered step at a time. Each step commits its changes
+and receipt atomically. Cancelling or closing the client leaves completed
+steps intact. Reopen Project plans to resume a paused run. Reusing the same
+request ID returns the original plan. Replaying a completed step returns its
+current progress. A cancelled plan cannot resume.
+
+A plan can create one folder, notes, up to 100 tasks in groups of at most 20,
+and a PDF snapshot of approved plan content. Day labels do not set deadlines.

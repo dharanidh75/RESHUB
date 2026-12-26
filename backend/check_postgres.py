@@ -61,6 +61,27 @@ def check(server, root):
         assert db.scalar(select(func.count(ChatHistory.id))) == 16
         assert db.scalar(select(Conversation.turns)) == 8
     print(f"PostgreSQL migration and concurrent upload/chat checks passed in {perf_counter()-start:.3f}s of workload")
+    from database import AgentPlan, Task
+    from plan_service import PlanService
+    from plan_schemas import Advance
+    from uuid import uuid4
+
+    plan_id = str(uuid4())
+    with SessionLocal.begin() as db:
+        db.add(AgentPlan(id=plan_id, owner=1, request_id=str(uuid4()), scope=1, target=1,
+                         goal="Two tasks", steps=[{"tool": "tasks", "items": ["Build", "Review"]}]))
+
+    def confirm(_):
+        with SessionLocal() as db:
+            gate.wait(timeout=15)
+            return PlanService(db, 1, None).advance(plan_id, Advance(step=0, confirm=True))
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        results = list(executor.map(confirm, range(4)))
+    assert all(r == results[0] and r["state"] == "done" for r in results)
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count(Task.id))) == 2
+    print("Four concurrent confirmations produced one verified task group")
     engine.dispose()
 
 

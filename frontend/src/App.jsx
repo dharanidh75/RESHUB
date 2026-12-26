@@ -1,3 +1,4 @@
+import PlanPanel from "./PlanPanel";
 import HistoryList from "./HistoryList";
 import { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
 import { motion as Motion, AnimatePresence } from "framer-motion";
@@ -739,6 +740,7 @@ function HomeChatbot({ folders, setFolders }) {
 
   const [query, setQuery] = useState("");
   const [messages, setMessages] = useState([{ role: "bot", text: "👋 Hi! I'm your ResHub assistant. Ask me to open a folder, add tasks, generate documents, or anything else." }]);
+  const [planGoal, setPlanGoal] = useState(null);
   const [chatLoading, setChatLoading] = useState(false);
   const [pendingTask, setPendingTask] = useState(null);
   const [sessionId, setSessionId] = useState(uuidv4());
@@ -820,6 +822,10 @@ function HomeChatbot({ folders, setFolders }) {
   const sendMessage = async () => {
     const text = query.trim();
     if (!text || chatLoading) return;
+    if (/^\/plan\b/i.test(text) || /\b(create|make|build|add|generate)\b.*\b(roadmap|\d+\s+(?:tasks|todos|to-dos))\b/is.test(text)) {
+      setPlanGoal(text.replace(/^\/plan\b/i, "").trim());
+      return;
+    }
 
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
@@ -988,7 +994,10 @@ function HomeChatbot({ folders, setFolders }) {
             )}
             <div ref={chatEndRef} />
           </div>
-          <div className="chat_input_wrapper">
+          <button className="plan-open" disabled={chatLoading} onClick={() => setPlanGoal(query)}>Project plans</button>
+            {planGoal !== null && <PlanPanel initial={planGoal} onClose={() => setPlanGoal(null)}
+              onChange={() => api.getFolders().then(setFolders).catch(console.error)} />}
+            <div className="chat_input_wrapper">
             <textarea
               ref={textareaRef}
               className="query_box"

@@ -15,7 +15,7 @@ export function isLoggedIn() {
 
 function redirectToAuth() { window.location.replace("/auth"); }
 
-async function request(method, path, body = null, isFormData = false) {
+async function request(method, path, body = null, isFormData = false, asBlob = false) {
   const token = await getToken();
   if (!token) { redirectToAuth(); throw new Error("Not authenticated"); }
 
@@ -34,7 +34,7 @@ async function request(method, path, body = null, isFormData = false) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail || "Request failed");
   }
-  return res.json();
+  return asBlob ? res.blob() : res.json();
 }
 
 async function requestBlob(path, method = "GET") {
@@ -123,6 +123,19 @@ function conversationUrl(folderId, sid, suffix = "") {
 }
 
 export const api = {
+  plans: folder => request("GET", folder == null ? "/plans/" : `/plans/?folder_id=${folder}`),
+  plan: id => request("GET", `/plans/${id}`),
+  proposePlan: body => request("POST", "/plans/", body),
+  advancePlan: (id, step) => request("POST", `/plans/${id}/advance`, {step, confirm: step === 0}),
+  cancelPlan: id => request("POST", `/plans/${id}/cancel`),
+  downloadPlan: async id => {
+    const blob = await request("GET", `/plans/${id}/pdf`, null, false, true);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "roadmap.pdf";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  },
   historyPage: (folderId, q, before, limit) => {
     const path = folderId == null ? "/history/global/" : `/folders/${folderId}/history/`;
     const params = new URLSearchParams({ summaries: "true", q, limit });

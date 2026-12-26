@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from api_errors import register_errors
 from bootstrap import initialize
-from routers import auth_router, folders, resources, notes, tasks, chat, history, document, drive_router
+from routers import plans, auth_router, folders, resources, notes, tasks, chat, history, document, drive_router
 from settings import ORIGINS
 
 
@@ -52,6 +52,7 @@ def ping():
 
 
 app.include_router(auth_router.router)
+app.include_router(plans.router)
 app.include_router(folders.router)
 app.include_router(resources.router)
 app.include_router(notes.router)

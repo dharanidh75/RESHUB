@@ -1,6 +1,6 @@
-from sqlalchemy import create_engine, Column, Integer, String, Boolean, Text, DateTime, ForeignKey, JSON, Index, text, CheckConstraint
+from sqlalchemy import create_engine, Column, Integer, String, Boolean, Text, DateTime, ForeignKey, JSON, Index, text, CheckConstraint, LargeBinary
 from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker, relationship
+from sqlalchemy.orm import sessionmaker, relationship, deferred
 from datetime import datetime
 from settings import DATABASE_URL
 
@@ -208,4 +208,27 @@ class Conversation(Base):
               postgresql_where=folder_id.is_(None), sqlite_where=folder_id.is_(None)),
         Index("ix_chat_recent", user_id, folder_id, last_id),
         CheckConstraint("turns >= 0 AND checkpoint BETWEEN 0 AND turns", name="ck_chat_progress"),
+    )
+
+
+class AgentPlan(Base):
+    __tablename__ = "agent_plans"
+    id = Column(String(36), primary_key=True)
+    owner = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    request_id = Column(String(36), nullable=False)
+    scope = Column(Integer, ForeignKey("folders.id", ondelete="CASCADE"))
+    target = Column(Integer, ForeignKey("folders.id", ondelete="CASCADE"))
+    goal = Column(Text, nullable=False)
+    steps = Column(JSON, nullable=False)
+    receipts = Column(JSON, nullable=False, default=list)
+    state = Column(String(12), nullable=False, default="preview")
+    position = Column(Integer, nullable=False, default=0)
+    failure = Column(String(200))
+    pdf = deferred(Column(LargeBinary))
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    __table_args__ = (
+        Index("uq_plan_request", owner, request_id, unique=True),
+        Index("ix_plan_scope", owner, scope, created_at),
+        CheckConstraint("position BETWEEN 0 AND 32", name="ck_plan_position"),
+        CheckConstraint("state IN ('preview','running','failed','done','cancelled')", name="ck_plan_state"),
     )
