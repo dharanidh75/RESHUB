@@ -65,6 +65,35 @@ class IntegrationTests(TestCase):
         task = self.db.query(Task).one()
         self.assertEqual((folder.name, task.text, task.folder_id), ("chutney", "vada", folder.id))
 
+    def test_file_inventory_from_chat(self):
+        from datetime import datetime, timezone
+        from app.models import Resource
+        from app.agents.classifier import asks_for_inventory
+        self.db.add_all([Folder(id=7, user_id=1, name="Research"),
+                         Folder(id=8, user_id=2, name="Private")])
+        for name in ("attention.pdf", "LangChain.pdf", "lg-1.pdf", "removed.pdf", "other.pdf"):
+            self.db.add(Resource(filename=name, filepath="test", indexed=name != "lg-1.pdf",
+                                 folder_id=8 if name == "other.pdf" else 7,
+                                 deleted_at=datetime.now(timezone.utc) if name == "removed.pdf" else None))
+        self.db.commit()
+        provider = Mock()
+        for message in ("what re the file's you have mate??",
+                        "i’ve uploaded 3 files and each of them are indexed man..",
+                        "How many files are there in this folder?", "List my documents"):
+            result = run_graph(message, "u", "JD", self.db, 1, "s", folder_id=7, providers=provider)
+            answer = result["final_answer"]
+            self.assertIn("Files in this project: 3 · Indexed: 2", answer)
+            for name in ("attention.pdf", "LangChain.pdf", "lg-1.pdf"):
+                self.assertIn(name, answer)
+            self.assertIn("lg-1.pdf — Not indexed", answer)
+            self.assertNotIn("removed.pdf", answer)
+            self.assertNotIn("other.pdf", answer)
+        provider.complete.assert_not_called()
+        provider.retrieve.assert_not_called()
+        for question in ("What do my files say about transformers?", "Summarize the files",
+                         "List files and create a task", "Which files mention attention?"):
+            self.assertFalse(asks_for_inventory(question))
+
     def test_project_summary_from_chat(self):
         from app.models import Resource
         from app.agents.classifier import project_summary_mode

@@ -8,8 +8,11 @@ to-do in it as Read", use create_batch with create_folder named Study then creat
 Without a new folder, create items only in the current project. For requests for
 a plan, generate distinct actionable task titles only if asked to create tasks.
 Never combine destructive actions. Clarify ambiguous targets.
+Use list_resources for questions about available filenames, counts, uploads or
+indexing status, including corrections about missing files. Use rag for questions
+about what the documents say.
 Otherwise return only a JSON object with one key "intent":
-"rag" for project evidence, uploaded documents and follow-ups about them,
+"rag" for questions about document contents and project evidence,
 "general" for ordinary questions, "search" only for an explicit web search,
 "clarify" for ambiguous actions. Never answer the question or claim success here."""
 

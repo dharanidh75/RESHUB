@@ -99,8 +99,13 @@ def _list_resources(db, folder_id: Optional[int], user_id: int) -> dict:
     resources = project_headers(db, user_id, folder_id)
     if not resources:
         return {"status": "success", "message": "No resources uploaded yet. Upload files from the Resources tab."}
-    lines = "\n".join(f"📄 {r.filename}" for r in resources)
-    return {"status": "success", "message": f"**Resources in this project:**\n{lines}"}
+    indexed = sum(bool(row.indexed) for row in resources)
+    lines = [f"Files in this project: {len(resources)} · Indexed: {indexed}"]
+    for row in resources:
+        name = " ".join(row.filename.splitlines())
+        status = "Indexed" if row.indexed else "Not indexed"
+        lines.append(f"• {name} — {status}")
+    return {"status": "success", "message": "\n".join(lines)}
 
 
 def _generate_summary(db, folder_id: Optional[int], state: AgentState) -> dict:

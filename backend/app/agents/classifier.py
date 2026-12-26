@@ -104,6 +104,27 @@ def project_summary_mode(text):
         return "quick" if mode == "brief" else mode.replace(" ", "-")
 
 
+_INVENTORY = re.compile(
+    r"(?:(?:please |can you |could you )?(?:list|show|name|count)(?: me)?|"
+    r"what(?: are| re)?|which|how many|are|do you see|can you see|"
+    r"i(?: have|ve)? uploaded(?: \d+)?) "
+    r"(?:(?:all|the|my|these|uploaded|indexed|project|any) ){0,4}"
+    r"(?:files?|filenames?|pdfs?|documents?|resources?|uploads?)"
+    r"(?: (?:do you have|you have|can you see|do you see|have i uploaded|"
+    r"did i upload|i uploaded|are indexed|indexed|are there|are available|"
+    r"and (?:each of them|they|all of them) (?:are|is) indexed))?"
+    r"(?: (?:here|(?:in|inside) (?:this|the|my) (?:folder|project)))?"
+    r"(?: (?:mate|man|please))?"
+)
+
+
+def asks_for_inventory(text):
+    # Full-match to leave questions about file contents and compound actions alone.
+    words = re.sub(r"['’]", "", text.casefold())
+    words = " ".join(words.strip(" ?!.,").split())
+    return _INVENTORY.fullmatch(words) is not None
+
+
 def classify_and_route(state: dict) -> dict:
     def route(intent, answer="", tool=None, arg=None, args=None):
         return {**state, "intent": intent, "pending_tool": tool, "pending_arg": arg,
@@ -114,6 +135,8 @@ def classify_and_route(state: dict) -> dict:
 
     text = state["user_message"].strip()
     if state.get("folder_id") is not None:
+        if asks_for_inventory(text):
+            return route("tool_call", tool="list_resources")
         mode = project_summary_mode(text)
         if mode:
             return route("tool_call", tool="generate_summary", args={"mode": mode})
