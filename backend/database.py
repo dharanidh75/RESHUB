@@ -187,3 +187,25 @@ def get_db():
 
 def create_tables():
     Base.metadata.create_all(bind=engine)
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    folder_id = Column(Integer, ForeignKey("folders.id", ondelete="CASCADE"))
+    session_id = Column(String(64), nullable=False)
+    title = Column(String(200))
+    first_id = Column(Integer, nullable=False)
+    last_id = Column(Integer, nullable=False)
+    turns = Column(Integer, nullable=False)
+    summary = Column(Text)
+    claim = Column(String(36))
+    claimed_at = Column(DateTime)
+    checkpoint = Column(Integer, nullable=False)
+    __table_args__ = (
+        Index("uq_chat_project", user_id, folder_id, session_id, unique=True),
+        Index("uq_chat_global", user_id, session_id, unique=True,
+              postgresql_where=folder_id.is_(None), sqlite_where=folder_id.is_(None)),
+        Index("ix_chat_recent", user_id, folder_id, last_id),
+        CheckConstraint("turns >= 0 AND checkpoint BETWEEN 0 AND turns", name="ck_chat_progress"),
+    )

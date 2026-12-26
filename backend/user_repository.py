@@ -35,8 +35,3 @@ def pending_user(db: Session, user_id: int):
 def owned_folder_ids(db: Session, user_id: int):
     from database import Folder
     return db.scalars(select(Folder.id).where(Folder.user_id == user_id).with_for_update()).all()
-
-
-def active_memory_owner(db: Session, key: str):
-    return db.scalar(select(User.id).where(User.unique_id == key,
-                     User.deletion_requested_at.is_(None)).with_for_update(read=True))

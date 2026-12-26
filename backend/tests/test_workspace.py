@@ -224,8 +224,7 @@ class WorkspaceTests(TestCase):
     def test_graph_greeting_and_deleted_memory_job(self):
         import asyncio
         from agents.graph import run_graph
-        from sqlalchemy.orm import sessionmaker
-        from user_service import distill_if_active
+        from history_service import save_turn, summarize, delete_session
         providers = Mock()
         result = run_graph("hello", "uid", "JD", self.db, 1, "session", providers=providers)
 
@@ -236,11 +235,11 @@ class WorkspaceTests(TestCase):
         self.assertEqual(asyncio.run(read()), [result["final_answer"]])
         providers.complete.assert_not_called()
         providers.memory.assert_not_called()
-        with patch("database.SessionLocal", sessionmaker(self.engine)):
-            distill_if_active("missing", providers.distill, "batch")
-            providers.distill.assert_not_called()
-            distill_if_active("uid", providers.distill, "batch")
-            providers.distill.assert_called_once_with("batch")
+        for i in range(5):
+            batch = save_turn(self.db, 1, None, "session", str(i), "reply", "general", 0)
+        delete_session(self.db, 1, None, "session")
+        summarize(self.engine, providers.complete, *batch)
+        providers.complete.assert_not_called()
 
     def test_vector_cleanup_targets_only_owned_collections(self):
         import sys

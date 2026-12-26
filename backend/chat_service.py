@@ -4,7 +4,7 @@ import logging
 from uuid import uuid4
 from sqlalchemy.orm import Session
 
-from history_service import save_turn
+from history_service import save_turn, summarize
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +47,7 @@ async def events(engine, runner, user, folder_id, body, schedule):
                                             body.message, answer, intent, sources)
             saved = True
             if batch and result.get("distill"):
-                schedule(result["distill"], *batch)
+                schedule(summarize, engine, result["distill"], *batch)
         except Exception as exc:
             logger.error("chat_persistence_failed error=%s", type(exc).__name__)
     tool = result.get("agent_result") or {}

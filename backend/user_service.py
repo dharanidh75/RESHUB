@@ -109,16 +109,3 @@ def retry_pending(factory, delete_identity, purge=purge_data):
                 finish_deletion(db, user_id, delete_identity, purge)
         except Exception as exc:
             logging.error("account_cleanup_retry_failed error=%s", type(exc).__name__)
-
-
-def memory_context(db, key, provider, message):
-    if not key or repo.active_memory_owner(db, key) is None:
-        return ""
-    return provider(key).hybrid_retrieve(message)
-
-
-def distill_if_active(key, distill, *batch):
-    from database import SessionLocal
-    with SessionLocal() as db:
-        if key and repo.active_memory_owner(db, key) is not None:
-            distill(*batch)

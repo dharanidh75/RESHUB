@@ -37,3 +37,19 @@ Soft deletion retains files and vectors for undo. No expired data is purged by t
 
 To roll back M2 alone, stop workers and run `python -m alembic downgrade 0001_deletion_intent`.
 This drops the new indexes and derived digests, retaining files and resource rows.
+
+## M3 conversations
+
+Stop the API and back up the database before running `python -m alembic upgrade head`.
+Revision 0003_conversations groups existing messages by owner, project and session.
+It leaves message IDs, text and feedback intact. Existing messages are not sent for
+automatic summarization during migration. New summaries cover five new turns at a
+time. A failed batch is retried on a subsequent turn. Clearing memory retains
+history and excludes previously saved turns from future summary batches.
+
+Old user-wide memory files and vectors are preserved but excluded from chat context
+because they lack reliable project boundaries. Clearing a conversation summary
+does not delete these legacy files. Account cleanup still handles legacy storage.
+
+Downgrading to 0002_storage copies titles back to first messages and removes the
+new summaries. Back up the conversations table before downgrading.

@@ -1,10 +1,7 @@
 """Provider adapters. Import and open clients only for operations that need them."""
-import logging
-from functools import partial
 
 from settings import GROQ_KEY, MODEL
 
-logger = logging.getLogger(__name__)
 
 
 def completion(**kwargs):
@@ -33,19 +30,6 @@ class AssistantProviders:
         from duckduckgo_search import DDGS
         with DDGS(timeout=15) as search:
             return [f"**{r['title']}**: {r['body']}" for r in search.text(query, max_results=5)]
-
-    def memory(self, key):
-        from agents.memory import UserMemory
-        return UserMemory(key, complete=self.complete)
-
-    def distiller(self, key):
-        return partial(self._distill, key)
-
-    def _distill(self, key, *batch):
-        try:
-            self.memory(key).run_distillation(*batch)
-        except Exception as exc:
-            logger.error("memory_distillation_failed error=%s", type(exc).__name__)
 
     async def stream(self, messages):
         from groq import AsyncGroq

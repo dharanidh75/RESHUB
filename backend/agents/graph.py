@@ -6,12 +6,12 @@ LangGraph workflow for ResHub Agent.
 
 import json
 import logging
-from functools import lru_cache, partial
+from functools import lru_cache
 from typing import Optional
 from typing_extensions import TypedDict
 from settings import MODEL
 from providers import AssistantProviders
-from user_service import memory_context as retrieve_memory, distill_if_active
+from history_service import memory as retrieve_memory
 from resource_service import project_headers, project_evidence
 from langgraph.graph import END, START, StateGraph
 
@@ -47,7 +47,7 @@ class AgentState(TypedDict):
     tool_args:    dict
     # context
     rag_context:  str          # document chunks
-    memory_context: str        # soul chunks retrieved
+    memory_context: str        # scoped conversation summary
     context_docs: list
     # output
     final_answer: str
@@ -195,10 +195,8 @@ def run_graph(
     from history_service import context_messages
     buffer = context_messages(db, user_id, folder_id, session_id)
 
-    # 3. Hybrid retrieve context from soul.txt
     memory_context = ""
 
-    # 4. Construct messages from buffer
     history = list(buffer)
     history.append({"role": "user", "content": user_message})
 
@@ -248,7 +246,7 @@ def run_graph(
         final["context_docs"] = docs
         rag_context = "\n\n".join(docs) or "No matching project evidence available."
     if intent in ("general", "rag"):
-        memory_context = retrieve_memory(db, user_unique_id, providers.memory, user_message)
+        memory_context = retrieve_memory(db, user_id, folder_id, session_id)
 
     async def stream_generator():
         if intent in ("rag", "general") and not final.get("agent_result"):
@@ -267,7 +265,7 @@ def run_graph(
             yield final["final_answer"]
 
     return {
-        "distill": partial(distill_if_active, user_unique_id, providers.distiller(user_unique_id)),
+        "distill": providers.complete,
         "stream":       stream_generator(),
         "final_answer": final["final_answer"], # fallback
         "intent":       intent,

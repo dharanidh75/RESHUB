@@ -1,3 +1,4 @@
+import HistoryList from "./HistoryList";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -137,7 +138,7 @@ function ProjectFolder() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [dropdownRef]);
   const [showHistory, setShowHistory] = useState(false);
-  const [sessions, setSessions] = useState([]);
+  const [historyRevision, setHistoryRevision] = useState(0);
   const [deletingSession, setDeletingSession] = useState(null);
   const chatEndRef = useRef();
 
@@ -154,8 +155,6 @@ function ProjectFolder() {
     api.getTasks(folderId).then(setTasks).catch(console.error).finally(() => setLoadingTasks(false));
     api.getProfile().then(setProfile).catch(() => { });
 
-    // Pre-fetch history for instant sidebar
-    api.getFolderHistory(folderId).then(setSessions).catch(() => { });
   }, [folderId]);
 
   // Poll for resource indexing status
@@ -194,7 +193,7 @@ function ProjectFolder() {
     setSessionId(uuidv4());
     setMessages([{ role: "bot", text: "👋 New conversation! How can I help with this project?" }]);
     // Refresh history so the old convo appears
-    api.getFolderHistory(folderId).then(setSessions).catch(() => { });
+    setHistoryRevision(n => n + 1);
   };
 
   const loadSession = async (s) => {
@@ -218,7 +217,7 @@ function ProjectFolder() {
     setDeletingSession(sid);
     try {
       await api.deleteFolderSession(folderId, sid);
-      setSessions(p => p.filter(s => s.session_id !== sid));
+      setHistoryRevision(n => n + 1);
       if (sid === sessionId) newConversation();
     } catch {
       window.alert("Could not delete conversation. Please retry.");
@@ -547,7 +546,7 @@ function ProjectFolder() {
           if (res.intent === "notes_agent") api.getNotes(folderId).then(setNotes).catch(console.error);
 
           // Refetch history to update the sidebar with the new session_title
-          api.getFolderHistory(folderId).then(setSessions).catch(console.error);
+          setHistoryRevision(n => n + 1);
         },
         (statusMsg) => {
           setLoadingStatus(statusMsg);
@@ -922,36 +921,8 @@ function ProjectFolder() {
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
                   New Chat
                 </button>
-                <p className="history-label">Recent</p>
-                {sessions.length === 0 && (
-                  <p className="history-empty">No conversations yet.</p>
-                )}
-                <div className="history-list">
-                  {sessions.map((s) => {
-                    const title = s.session_title || s.preview || s.messages?.[0]?.text?.slice(0, 40) || "Conversation";
-                    const isDeleting = deletingSession === s.session_id;
-                    return (
-                      <div
-                        key={s.session_id}
-                        className={`history-card${s.session_id === sessionId ? " active" : ""}${isDeleting ? " deleting" : ""}`}
-                        onClick={() => !isDeleting && loadSession(s)}
-                      >
-                        <span className="history-card-icon">💬</span>
-                        <span className="history-card-title">{title}</span>
-                        <button
-                          className="history-card-delete"
-                          onClick={(e) => deleteSession(e, s.session_id)}
-                          disabled={isDeleting}
-                        >
-                          {isDeleting
-                            ? <span className="btn-spinner btn-spinner--dark" style={{ width: 12, height: 12 }} />
-                            : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /></svg>
-                          }
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
+                <HistoryList folderId={folderId} active={sessionId} deleting={deletingSession}
+                  revision={historyRevision} onLoad={loadSession} onDelete={deleteSession} />
               </div>
             )}
 

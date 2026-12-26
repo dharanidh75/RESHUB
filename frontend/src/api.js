@@ -117,7 +117,24 @@ function getOrCreateSessionId(scopeKey) {
 
 // ── API surface ───────────────────────────────
 
+function conversationUrl(folderId, sid, suffix = "") {
+  return "/conversations/" + encodeURIComponent(sid) + suffix +
+    (folderId == null ? "" : "?folder_id=" + encodeURIComponent(folderId));
+}
+
 export const api = {
+  historyPage: (folderId, q, before, limit) => {
+    const path = folderId == null ? "/history/global/" : `/folders/${folderId}/history/`;
+    const params = new URLSearchParams({ summaries: "true", q, limit });
+    if (before) params.set("before", before);
+    return request("GET", path + "?" + params);
+  },
+  renameConversation: (folderId, sid, title) =>
+    request("PATCH", conversationUrl(folderId, sid), { title }),
+  conversationMemory: (folderId, sid) =>
+    request("GET", conversationUrl(folderId, sid, "/memory")),
+  clearMemory: (folderId, sid) =>
+    request("DELETE", conversationUrl(folderId, sid, "/memory")),
   // Profile
   getProfile:    ()     => request("GET", "/auth/me"),
   updateProfile: (data) => request("PUT", "/auth/me", data),

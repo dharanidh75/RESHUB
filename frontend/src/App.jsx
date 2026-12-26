@@ -1,3 +1,4 @@
+import HistoryList from "./HistoryList";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Route, Routes, Link, useNavigate, Navigate, useLocation } from "react-router-dom";
@@ -740,7 +741,7 @@ function HomeChatbot({ folders, setFolders }) {
   const [pendingTask, setPendingTask] = useState(null);
   const [sessionId, setSessionId] = useState(uuidv4());
   const [showHistory, setShowHistory] = useState(false);
-  const [sessions, setSessions] = useState([]);
+  const [historyRevision, setHistoryRevision] = useState(0);
   const [deletingSession, setDeletingSession] = useState(null);
 
   const toggleHistory = () => {
@@ -756,7 +757,7 @@ function HomeChatbot({ folders, setFolders }) {
     setSessionId(uuidv4());
     setMessages([{ role: "bot", text: "👋 Hi! I'm your ResHub assistant. Ask me to open a folder, add tasks, generate documents, or anything else." }]);
     // Refresh history so the old convo appears
-    api.getGlobalHistory().then(setSessions).catch(() => { });
+    setHistoryRevision(n => n + 1);
   };
 
   const loadSession = async (s) => {
@@ -780,7 +781,7 @@ function HomeChatbot({ folders, setFolders }) {
     setDeletingSession(sid);
     try {
       await api.deleteGlobalSession(sid);
-      setSessions(p => p.filter(s => s.session_id !== sid));
+      setHistoryRevision(n => n + 1);
       if (sid === sessionId) newConversation();
     } catch {
       window.alert("Could not delete conversation. Please retry.");
@@ -792,10 +793,7 @@ function HomeChatbot({ folders, setFolders }) {
   const chatEndRef = useRef();
   const textareaRef = useRef(null);
 
-  // Pre-fetch history on mount for instant sidebar
-  useEffect(() => {
-    api.getGlobalHistory().then(setSessions).catch(() => { });
-  }, []);
+
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -875,7 +873,7 @@ function HomeChatbot({ folders, setFolders }) {
           }
         },
         (res) => {
-          api.getGlobalHistory().then(setSessions).catch(console.error);
+          setHistoryRevision(n => n + 1);
           if (res.saved === false) window.alert("Reply received, but chat history was not saved.");
           setChatLoading(false);
           setMessages((p) => {
@@ -943,36 +941,8 @@ function HomeChatbot({ folders, setFolders }) {
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
               New Chat
             </button>
-            <p className="history-label">Recent</p>
-            {sessions.length === 0 && (
-              <p className="history-empty">No conversations yet.</p>
-            )}
-            <div className="history-list">
-              {sessions.map((s) => {
-                const title = s.session_title || s.preview || s.messages?.[0]?.text?.slice(0, 40) || "Conversation";
-                const isDeleting = deletingSession === s.session_id;
-                return (
-                  <div
-                    key={s.session_id}
-                    className={`history-card${s.session_id === sessionId ? " active" : ""}${isDeleting ? " deleting" : ""}`}
-                    onClick={() => !isDeleting && loadSession(s)}
-                  >
-                    <span className="history-card-icon">💬</span>
-                    <span className="history-card-title">{title}</span>
-                    <button
-                      className="history-card-delete"
-                      onClick={(e) => deleteSession(e, s.session_id)}
-                      disabled={isDeleting}
-                    >
-                      {isDeleting
-                        ? <span className="btn-spinner btn-spinner--dark" style={{ width: 12, height: 12 }} />
-                        : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /></svg>
-                      }
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+            <HistoryList folderId={null} active={sessionId} deleting={deletingSession}
+                  revision={historyRevision} onLoad={loadSession} onDelete={deleteSession} />
           </div>
         )}
         <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>

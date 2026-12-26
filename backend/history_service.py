@@ -1,40 +1,94 @@
-from database import ChatHistory as Message
-from history_repository import count_replies, delete_messages, recent, sessions as sessions
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+import json
+import logging
+
+from sqlalchemy.orm import Session
+import history_repository as repo
+from history_repository import sessions as sessions
+from history_schemas import Memory
+from errors import ServiceError
 from transactions import transaction
+from settings import MODEL
+from agents.prompts import CONVERSATION_SUMMARY
+
+
+def clip(text, budget):
+    # UTF-8 bytes conservatively bound byte-level tokenizer cost, including non-Latin text.
+    return text.encode("utf-8")[:max(0, budget)].decode("utf-8", errors="ignore")
 
 
 def context_messages(db, user_id, folder_id, session_id, budget=4000):
     turns = []
-    for role, text in recent(db, user_id, folder_id, session_id, 20):
-        if turns and len(text) > budget:
+    for role, text in repo.recent(db, user_id, folder_id, session_id, 20):
+        content = clip(text, budget - 8)
+        if not content:
             break
-        turns.append({"role": role, "content": text[:budget]})
-        budget -= len(text)
-        if budget <= 0:
-            break
+        turns.append({"role": role, "content": content})
+        budget -= len(content.encode()) + 8
     return list(reversed(turns))
 
 
 def delete_session(db, user_id, folder_id, session_id):
     with transaction(db):
-        delete_messages(db, user_id, folder_id, session_id)
+        repo.delete_messages(db, user_id, folder_id, session_id)
     return {"status": "deleted"}
 
 
-def save_turn(db, user_id, folder_id, session_id, question, answer, intent, sources):
-    """Only return a batch for distillation after committing both messages."""
-    batch = None
+def change(db, keys, title=None):
     with transaction(db):
-        previous = count_replies(db, user_id, folder_id, session_id)
-        title = " ".join(question.split())[:60] if not previous else None
-        common = dict(user_id=user_id, folder_id=folder_id, session_id=session_id,
-                      session_title=title, intent=intent)
-        db.add_all([Message(**common, role="user", text=question, sources=0),
-                    Message(**common, role="assistant", text=answer, sources=sources)])
-        turn = previous + 1
-        if turn % 5 == 0:
-            db.flush()
-            rows = recent(db, user_id, folder_id, session_id, 10)
-            batch = ([dict(role=role, content=text[:2000]) for role, text in reversed(rows)],
-                     f"scheduled-{turn-4}-{turn}")
-    return batch
+        chat = repo.conversation(db, *keys, lock=True)
+        if chat is None:
+            raise ServiceError(404, "Conversation unavailable")
+        if title is None:
+            chat.claim = chat.claimed_at = None
+            chat.summary = None
+            chat.checkpoint = chat.turns
+        else:
+            chat.title = title
+        return {"session_title": chat.title}
+
+
+def memory(db, *keys, required=False):
+    chat = repo.conversation(db, *keys)
+    if required and chat is None:
+        raise ServiceError(404, "Conversation unavailable")
+    return (chat.summary or "") if chat else ""
+
+
+def save_turn(db, user_id, folder_id, session_id, question, answer, intent, sources):
+    keys = (user_id, folder_id, session_id)
+    with transaction(db):
+        chat = repo.append_turn(db, *keys, question, answer, intent, sources)
+        if chat.turns - chat.checkpoint < 5:
+            return None
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        if chat.claimed_at and now - chat.claimed_at < timedelta(minutes=3):
+            return None
+        chat.claim, chat.claimed_at = str(uuid4()), now
+        rows = repo.pending_batch(db, keys, chat.checkpoint, chat.turns)
+        messages = [dict(role=role, content=clip(text, 800)) for role, text in rows]
+        return messages, keys, chat.claim, chat.summary or ""
+
+
+def summarize(engine, complete, messages, keys, claim, prior):
+    try:
+        with Session(engine) as db:
+            if not repo.claim_active(db, keys, claim):
+                return
+        response = complete(model=MODEL, temperature=0, max_tokens=500,
+                            response_format={"type": "json_object"}, messages=[
+                                {"role": "system", "content": CONVERSATION_SUMMARY},
+                                {"role": "user", "content": json.dumps(
+                                    {"previous": prior, "messages": messages}, ensure_ascii=False)}])
+        result = Memory.model_validate_json(response.choices[0].message.content)
+        with Session(engine) as db, transaction(db):
+            repo.publish(db, keys, claim, result.summary)
+    except Exception as exc:
+        logging.warning("conversation_summary_failed error=%s", type(exc).__name__)
+
+        try:
+            with Session(engine) as db, transaction(db):
+                repo.release(db, keys, claim)
+        except Exception:
+            logging.warning("summary_claim_will_expire")
