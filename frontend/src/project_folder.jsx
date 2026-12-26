@@ -1,3 +1,4 @@
+import { useChatScroll } from "./useChatScroll";
 import CalendarPanel from "./CalendarPanel";
 import PlanPanel from "./PlanPanel";
 import ConversationDrawer from "./ConversationDrawer";
@@ -150,7 +151,7 @@ function Workspace({ folderId }) {
   const generatingDoc = exporter.busy;
   const conversation = useConversation(folderId, setMessages);
   const { chatLoading, setChatLoading, toggleHistory } = conversation;
-  const chatEndRef = useRef();
+  const chatLog = useChatScroll(messages, conversation.status);
 
   const [loadError, setLoadError] = useState("");
   const [attempt, retry] = useState(0);
@@ -183,9 +184,7 @@ function Workspace({ folderId }) {
     return () => clearInterval(interval);
   }, [resources, folderId]);
 
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "auto" });
-  }, [messages]);
+
 
   /* ── Resource handlers ──────────────────────────────────────────────────── */
   const handleRetry = async (event, id) => {
@@ -432,7 +431,7 @@ function Workspace({ folderId }) {
             const botMsg = { role: "bot", text: `❌ No folder found with that name. Your other projects:\n\n${list}` };
             setMessages((p) => [...p, botMsg]);
             setChatLoading(false);
-        
+
             return;
           }
         }
@@ -452,7 +451,7 @@ function Workspace({ folderId }) {
   };
 
   return (
-    <div className="app">
+    <div className="app rh-workspace">
       {toastEl}
       <DocumentPreview exporter={exporter} />
 
@@ -532,12 +531,13 @@ function Workspace({ folderId }) {
                         className="modern-pill-btn summary-btn circular"
                         onClick={() => setShowSummaryDropdown(!showSummaryDropdown)}
                         disabled={!!generatingDoc}
-                        aria-label="Generate project document" aria-expanded={showSummaryDropdown} title="Generate Project Summary"
+                        aria-label="Generate project document" aria-expanded={showSummaryDropdown} title="Generate document"
                       >
                         {generatingDoc ? <span className="btn-spinner" /> : (
-                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
-                            <path d="M5 3v4" /><path d="M7 5H3" />
+                          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                            <path d="M13 2v7h7M9 15h6m-3-3v6" />
                           </svg>
                         )}
                       </button>
@@ -825,7 +825,7 @@ function Workspace({ folderId }) {
           <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
 
               {/* Messages */}
-              <div className="chat-messages" role="log" aria-label="Conversation" aria-busy={chatLoading}>
+              <div ref={chatLog} className="chat-messages" role="log" aria-label="Conversation" aria-busy={chatLoading}>
                 <AnimatePresence>
                   {messages.map((m, i) => (
                     <Motion.div
@@ -864,7 +864,7 @@ function Workspace({ folderId }) {
                 {conversation.status && <p className="rh-status" role="status">{conversation.status}</p>}
             {conversation.error && <p className="rh-error" role="alert">{conversation.error}</p>}
 
-            <div ref={chatEndRef} />
+
               </div>
 
               {/* ── Chat Input ─────────────────────────────────────────────── */}

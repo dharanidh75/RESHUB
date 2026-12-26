@@ -476,7 +476,7 @@ function Home() {
   });
 
   return (
-    <div className="app">
+    <div className="app rh-workspace">
       {toastEl}
       <div className="nav">
         <Motion.img

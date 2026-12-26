@@ -1,8 +1,9 @@
+import { useChatScroll } from "./useChatScroll";
 import ConversationDrawer from "./ConversationDrawer";
 import { useConversation } from "./useConversation";
 import { useExport } from "./useExport";
 import DocumentPreview from "./DocumentPreview";
-import { useEffect, useState, useRef } from "react";
+import { useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion as Motion, AnimatePresence } from "framer-motion";
 import { api } from "./api";
@@ -34,14 +35,12 @@ export default function HomeChatbot({ folders, setFolders }) {
   const exporter = useExport();
   const conversation = useConversation(null, setMessages);
   const { chatLoading, setChatLoading, toggleHistory } = conversation;
-  const chatEndRef = useRef();
+  const chatLog = useChatScroll(messages, conversation.status);
   const textareaRef = useRef(null);
 
 
 
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "auto" });
-  }, [messages]);
+
 
   const handleFolderSelectForTask = async (opt) => {
     const folderId = opt.value;
@@ -132,7 +131,7 @@ export default function HomeChatbot({ folders, setFolders }) {
       <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
         <ConversationDrawer conversation={conversation} />
           <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-          <div className="chat-messages" role="log" aria-label="Conversation" aria-busy={chatLoading}>
+          <div ref={chatLog} className="chat-messages" role="log" aria-label="Conversation" aria-busy={chatLoading}>
             <AnimatePresence>
               {messages.map((m, i) => (
                 <Motion.div
@@ -166,7 +165,7 @@ export default function HomeChatbot({ folders, setFolders }) {
             {conversation.status && <p className="rh-status" role="status">{conversation.status}</p>}
             {conversation.error && <p className="rh-error" role="alert">{conversation.error}</p>}
             <DocumentPreview exporter={exporter} />
-            <div ref={chatEndRef} />
+
           </div>
           <button className="plan-open" disabled={chatLoading} onClick={() => setPlanGoal(query)}>Project plans</button>
             {planGoal !== null && <PlanPanel initial={planGoal} onClose={() => setPlanGoal(null)}

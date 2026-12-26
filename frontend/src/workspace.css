@@ -72,3 +72,36 @@ dialog :focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .app, .app *, dialog * { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Let the header and notices take their natural height. Panels share the rest. */
+.app.rh-workspace {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.rh-workspace > .nav { flex: none; }
+.rh-workspace > .main-content {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.rh-workspace .chatbot-inner,
+.rh-workspace .main-content > .chatbot {
+  min-height: 0;
+  overflow: hidden;
+}
+.rh-workspace .chat-messages { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.rh-workspace :is(.chat-bubble, .chat_input_wrapper, .chatbot-topbar, .plan-open) { flex-shrink: 0; }
+.rh-workspace .chat_input_wrapper textarea { max-height: min(140px, 18dvh); overflow-y: auto; }
+@media (min-width: 821px) {
+  .rh-workspace .main-content > .chatbot { flex: 1 1 0; height: auto; min-width: 310px; }
+  .rh-workspace .main-content > .folders { flex: 2 1 0; min-height: 0; overflow: auto; }
+}
+@media (max-width: 820px) {
+  .rh-workspace > .main-content { overflow-y: auto; }
+  .rh-workspace .main-content > .chatbot { height: min(78dvh, 100%); min-height: min(360px, 100%); }
+}
