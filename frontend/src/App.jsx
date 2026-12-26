@@ -1,3 +1,4 @@
+import CalendarPanel from "./CalendarPanel";
 import PlanPanel from "./PlanPanel";
 import HistoryList from "./HistoryList";
 import { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
@@ -530,6 +531,7 @@ function Home() {
             />
           </div>
           <div className="folders_actions">
+            <CalendarPanel />
             {viewMode === "normal" && (
               <button onClick={() => { setFolderName(""); setFolderDesc(""); setShowModal(true); }} className="new_task_box" style={{ marginTop: 0, alignSelf: 'flex-start' }}>
                 <div className="new_button">

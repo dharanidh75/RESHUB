@@ -1,24 +1,11 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
-from typing import Optional
-from datetime import datetime
+from calendar_schemas import TaskCreate, TaskUpdate
 from database import get_db, Task
 from routers.item_access import items_for, require_item
 from auth import get_current_user, User
 
 router = APIRouter(prefix="/folders/{folder_id}/tasks", tags=["tasks"])
-
-
-class TaskCreate(BaseModel):
-    text: str
-    deadline: Optional[datetime] = None
-
-
-class TaskUpdate(BaseModel):
-    text: Optional[str] = None
-    completed: Optional[bool] = None
-    deadline: Optional[datetime] = None
 
 
 @router.get("/")

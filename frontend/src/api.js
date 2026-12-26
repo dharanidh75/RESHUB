@@ -32,7 +32,7 @@ async function request(method, path, body = null, isFormData = false, asBlob = f
   if (res.status === 401) { redirectToAuth(); throw new Error("Session expired."); }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || "Request failed");
+    throw new Error(Array.isArray(err.detail) ? err.detail.map(item => item.msg).join(". ") : err.detail || "Request failed");
   }
   return asBlob ? res.blob() : res.json();
 }
@@ -123,6 +123,14 @@ function conversationUrl(folderId, sid, suffix = "") {
 }
 
 export const api = {
+  calendar: (start, end, folderId) => {
+    const params = new URLSearchParams({start, end});
+    if (folderId != null) params.set("folder_id", folderId);
+    return request("GET", "/calendar/?" + params);
+  },
+  reminders: () => request("GET", "/calendar/reminders"),
+  book: (project, id, data) => request("PUT", `/folders/${project}/tasks/${id}/schedule`, data),
+  clearSlot: (project, id) => request("DELETE", `/folders/${project}/tasks/${id}/schedule`),
   plans: folder => request("GET", folder == null ? "/plans/" : `/plans/?folder_id=${folder}`),
   plan: id => request("GET", `/plans/${id}`),
   proposePlan: body => request("POST", "/plans/", body),

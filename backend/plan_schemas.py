@@ -1,8 +1,9 @@
 import re
 from typing import Annotated, Literal
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import NaiveDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from folder_schemas import FolderName
+from calendar_schemas import Window
 
 
 class Schema(BaseModel):
@@ -10,6 +11,7 @@ class Schema(BaseModel):
 
 
 class Proposal(Schema):
+    schedule: Window | None = None
     request_id: UUID
     goal: str = Field(min_length=1, max_length=3000)
     folder_id: int | None = Field(None, gt=0, strict=True)
@@ -31,11 +33,17 @@ class TaskStep(Schema):
     items: list[Annotated[str, StringConstraints(min_length=1, max_length=500)]] = Field(min_length=1, max_length=20)
 
 
+class ScheduleStep(Schema):
+    tool: Literal["schedule"]
+    window: Window
+    starts_utc: list[NaiveDatetime] = Field(min_length=1, max_length=100)
+
+
 class PdfStep(Schema):
     tool: Literal["pdf"]
 
 
-Step = Annotated[FolderStep | NoteStep | TaskStep | PdfStep, Field(discriminator="tool")]
+Step = Annotated[FolderStep | NoteStep | TaskStep | ScheduleStep | PdfStep, Field(discriminator="tool")]
 
 
 class Plan(Schema):
@@ -61,6 +69,9 @@ class Plan(Schema):
         for i, step in enumerate(self.steps):
             if step.tool == "folder" and i != 0:
                 raise ValueError("Folder must be first")
+            if step.tool == "schedule" and (not items or any(
+                    later.tool != "pdf" for later in self.steps[i+1:])):
+                raise ValueError("Schedule follows all task groups and precedes PDF export")
             if step.tool == "pdf" and (i != len(self.steps)-1 or not any(
                     s.tool in {"note", "tasks"} for s in self.steps[:i])):
                 raise ValueError("PDF requires prior content and must be last")

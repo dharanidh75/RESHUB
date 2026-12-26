@@ -1,6 +1,7 @@
 """Note and task writes participate in the caller's transaction."""
 from datetime import datetime, timezone
-from database import AuditLog, Note
+from database import AuditLog, Note, Task
+from calendar_repository import remove_slot
 from item_repository import ItemRepository
 from transactions import transaction as transaction
 
@@ -28,6 +29,8 @@ class ItemService:
         return item
 
     def update(self, item, fields):
+        if self.model is Task and "deadline" in fields and fields["deadline"] != item.deadline:
+            remove_slot(self.db, item.id)
         allowed = ("title", "content") if self.model is Note else ("text", "completed", "deadline")
         for key in allowed:
             if key in fields and (fields[key] is not None or key == "deadline"):

@@ -82,6 +82,26 @@ def check(server, root):
     with SessionLocal() as db:
         assert db.scalar(select(func.count(Task.id))) == 2
     print("Four concurrent confirmations produced one verified task group")
+    from calendar_schemas import Booking
+    from calendar_service import CalendarService
+    from database import TaskSlot
+    simultaneous = Barrier(2)
+
+    def book(task_id):
+        with SessionLocal() as db:
+            simultaneous.wait(timeout=15)
+            try:
+                CalendarService(db, 1).book(1, task_id, Booking(
+                    start="2028-02-10T10:00", zone="Asia/Kolkata", minutes=30))
+                return 200
+            except ServiceError as exc:
+                return exc.status
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        assert sorted(executor.map(book, results[0]["receipts"][0]["ids"])) == [200, 409]
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count(TaskSlot.task_id))) == 1
+    print("Concurrent calendar bookings produced one slot and one conflict")
     engine.dispose()
 
 

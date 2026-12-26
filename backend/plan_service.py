@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from agents.prompts import PLAN_SYSTEM
 from database import AgentPlan, Note
+from calendar_service import CalendarService
 from document_renderers import _make_pdf
 from errors import ServiceError
 from folder_repository import find_folder, lock_folder
@@ -31,7 +32,7 @@ class PlanService:
     def __init__(self, db, owner, complete, render=_make_pdf):
         self.db, self.owner, self.complete, self.render = db, owner, complete, render
         self.tools = {"folder": self._folder, "tasks": self._tasks,
-                      "note": self._note, "pdf": self._pdf}
+                      "note": self._note, "schedule": self._schedule, "pdf": self._pdf}
 
     def _access(self, folder_id, lock=False):
         if folder_id is None:
@@ -65,7 +66,9 @@ class PlanService:
 
     def _existing(self, body):
         row = repo.request(self.db, self.owner, str(body.request_id))
-        if row and (row.goal != body.goal or row.scope != body.folder_id):
+        window = body.schedule.model_dump(mode="json") if body.schedule else None
+        if row and (row.goal != body.goal or row.scope != body.folder_id or
+                    next((s["window"] for s in row.steps if s["tool"] == "schedule"), None) != window):
             raise ServiceError(409, "Request ID already used for another plan.")
         return view(row) if row else None
 
@@ -80,9 +83,25 @@ class PlanService:
                                      response_format={"type": "json_object"}, messages=[
                                          {"role": "system", "content": PLAN_SYSTEM},
                                          {"role": "user", "content": json.dumps({
-                                             "goal": body.goal, "project_open": body.folder_id is not None})}])
+                                             "goal": body.goal, "project_open": body.folder_id is not None,
+                                             "calendar_days": body.schedule.days if body.schedule else None})}])
             plan = Plan.model_validate_json(response.choices[0].message.content or "")
             plan.check_counts(body.goal)
+            if any(s.tool == "schedule" for s in plan.steps):
+                raise ValueError("Only user-selected scheduling is allowed")
+            if body.schedule:
+                steps = plan.model_dump(mode="json")["steps"]
+                tasks = [s["items"] for s in steps if s["tool"] == "tasks"]
+                window = body.schedule
+                if not tasks:
+                    raise ServiceError(422, "Include tasks to schedule in this plan.")
+                with transaction(self.db):
+                    starts = CalendarService(self.db, self.owner).preview(window, list(map(len, tasks)))
+                steps.insert(-1 if steps[-1]["tool"] == "pdf" else len(steps),
+                             {"tool": "schedule", "window": window.model_dump(mode="json"), "starts_utc": starts})
+                plan = Plan(steps=steps)
+        except ServiceError:
+            raise
         except (ValueError, TypeError, IndexError) as exc:
             raise ServiceError(422, "No valid plan. Specify a project and up to 100 distinct tasks.") from exc
         except Exception as exc:
@@ -100,7 +119,7 @@ class PlanService:
                 return existing
             row = AgentPlan(id=str(uuid4()), owner=self.owner, request_id=str(body.request_id),
                             goal=body.goal, scope=body.folder_id, target=None if creating else body.folder_id,
-                            steps=plan.model_dump()["steps"])
+                            steps=plan.model_dump(mode="json")["steps"])
             self.db.add(row)
             self.db.flush()
             return view(row)
@@ -159,11 +178,16 @@ class PlanService:
         note = ItemService(self.db, target.id, Note).create(title=step.title, content=step.content)
         return [note.id]
 
+    def _schedule(self, row, target, step):
+        return CalendarService(self.db, self.owner).schedule_plan(target.id, row.receipts, step.window, step.starts_utc)
+
     def _pdf(self, row, target, step):
         sections = []
         for item in row.steps[:row.position]:
             if item["tool"] == "tasks":
                 sections.extend(item["items"])
+            elif item["tool"] == "schedule":
+                sections.extend(repo.scheduled_lines(self.db, target.id, row.receipts))
             elif item["tool"] == "note":
                 sections.append(item["title"] + "\n" + item["content"])
         data = self.render(FolderView.from_row(target), [], "\n\n".join(sections)).getvalue()

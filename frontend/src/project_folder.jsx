@@ -1,3 +1,4 @@
+import CalendarPanel from "./CalendarPanel";
 import PlanPanel from "./PlanPanel";
 import HistoryList from "./HistoryList";
 import { Link, useParams, useNavigate } from "react-router-dom";
@@ -578,6 +579,8 @@ function ProjectFolder() {
           style={{ height: "50px", width: "50px" }}
         />
         <Link to="/" className="link"><h1 className="title">ResHub</h1></Link>
+        <CalendarPanel key={folderId} folderId={Number(folderId)} tasks={tasks}
+                    onRefresh={() => api.getTasks(folderId).then(setTasks).catch(console.error)} />
         {folder && <span className="folder-breadcrumb">/ {folder.name}</span>}
         <Link to="/profile" style={{ marginLeft: "auto", textDecoration: "none" }}>
           {profile ? (
@@ -842,6 +845,7 @@ function ProjectFolder() {
               >
                 <div className="add_task">
                   <h2 className="tab_header">📋 To Do List</h2>
+
                   <button className="add_button" onClick={() => setShowTaskModal(true)}>+</button>
                 </div>
                 <ul className="todo-list">
@@ -878,7 +882,7 @@ function ProjectFolder() {
                             <ReactMarkdown>{task.text}</ReactMarkdown>
                           </span>
                           {task.deadline && (
-                            <span className="task-deadline">📅 {task.deadline.slice(0, 10)}</span>
+                            <span className="task-deadline">📅 {new Date(task.deadline.replace(" ", "T") + "Z").toLocaleString()}</span>
                           )}
                           <button
                             className="resource-delete-btn"

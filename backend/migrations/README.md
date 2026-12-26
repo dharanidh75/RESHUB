@@ -70,3 +70,24 @@ current progress. A cancelled plan cannot resume.
 
 A plan can create one folder, notes, up to 100 tasks in groups of at most 20,
 and a PDF snapshot of approved plan content. Day labels do not set deadlines.
+
+## M6 calendar
+
+Back up PostgreSQL, stop old workers and run `python -m alembic upgrade head`.
+Revision 0005_calendar adds scheduling metadata and a deadline index. It leaves
+existing deadlines untouched. Legacy timestamps without offsets are interpreted
+as UTC. The task API continues to expose the existing deadline format. Calendar
+responses carry explicit UTC timestamps. Downgrade blocks while slots exist.
+
+Calendar shows active project tasks. Select an existing task in its project to
+schedule it. The end time is the deadline. Repeating a task creates separately
+completable occurrences. Reschedule and clear affect just the selected occurrence.
+A series uses local wall time, clamping monthly dates to the last day of shorter
+months. Ambiguous or nonexistent local times must be changed before booking.
+Reminders are in-app only and poll once per minute on home and project screens.
+
+In Project plans enable Schedule plan tasks, set the daily window and preview.
+Matching daily task groups stay on their respective days. Other groups are
+balanced by available minutes. The schedule is committed as one step and
+rechecks conflicts against all active projects before writing. If capacity
+runs out, earlier confirmed tasks remain. Free the conflicting time and resume.

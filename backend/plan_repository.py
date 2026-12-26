@@ -18,7 +18,7 @@ def recent(db, owner, folder_id):
 
 
 def add_tasks(db, target, items):
-    stmt = insert(Task).returning(Task.id, Task.text)
+    stmt = insert(Task).returning(Task.id, Task.text, sort_by_parameter_order=True)
     return db.execute(stmt, [dict(folder_id=target, text=name) for name in items]).all()
 
 
@@ -32,3 +32,17 @@ def verify(db, target, receipts):
             if set(db.scalars(stmt)) != ids:
                 return False
     return True
+
+
+def scheduled_lines(db, target, receipts):
+    from datetime import timezone
+    from zoneinfo import ZoneInfo
+    from database import TaskSlot
+    ids = next(r["ids"] for r in receipts if r["tool"] == "schedule")
+    rows = db.execute(select(Task.text, TaskSlot.zone, TaskSlot.starts_at).join(
+        TaskSlot, Task.id == TaskSlot.task_id).where(Task.folder_id == target, Task.id.in_(ids),
+        Task.deleted_at.is_(None)).order_by(TaskSlot.starts_at)).all()
+    if len(rows) != len(ids):
+        raise ValueError("Schedule changed before export")
+    return [f"{start.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(zone)):%Y-%m-%d %H:%M} {zone} - {text}"
+            for text, zone, start in rows]

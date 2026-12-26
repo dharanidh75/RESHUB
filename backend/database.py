@@ -232,3 +232,23 @@ class AgentPlan(Base):
         CheckConstraint("position BETWEEN 0 AND 32", name="ck_plan_position"),
         CheckConstraint("state IN ('preview','running','failed','done','cancelled')", name="ck_plan_state"),
     )
+
+
+class TaskSlot(Base):
+    """Scheduled interval starts here and ends at the existing tasks.deadline (UTC)."""
+    __tablename__ = "task_slots"
+    task_id = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
+    starts_at = Column(DateTime, nullable=False)
+    zone = Column(String(64), nullable=False)
+    kind = Column(String(12), nullable=False)
+    remind_at = Column(DateTime)
+    series = Column(String(36))
+    __table_args__ = (
+        Index("ix_slot_start", starts_at),
+        Index("ix_slot_reminder", remind_at),
+        CheckConstraint("kind IN ('task','study','milestone')", name="ck_slot_kind"),
+        CheckConstraint("remind_at IS NULL OR remind_at <= starts_at", name="ck_slot_reminder"),
+    )
+
+
+Index("ix_tasks_deadline", Task.folder_id, Task.deadline)

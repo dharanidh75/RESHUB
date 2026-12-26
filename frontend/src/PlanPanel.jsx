@@ -1,3 +1,4 @@
+import { deviceZone, tomorrow } from "./calendarDates";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { v4 as uuid } from "uuid";
@@ -5,6 +6,13 @@ import { api } from "./api";
 import "./PlanPanel.css";
 
 function Step({ step }) {
+  if (step.tool === "schedule") {
+    const w = step.window;
+    return <details><summary>Schedule {step.starts_utc.length} tasks · {w.minutes} min each · {w.zone}</summary>
+      <ol>{step.starts_utc.map(at => <li key={at}>
+        {new Date(at + "Z").toLocaleString([], {timeZone:w.zone, dateStyle:"medium", timeStyle:"short"})}
+      </li>)}</ol></details>;
+  }
   if (step.tool === "folder") return <>Create folder <strong>{step.name}</strong></>;
   if (step.tool === "pdf") return <>Export this roadmap as PDF</>;
   if (step.tool === "note") return <details><summary>Note · {step.title}</summary><p>{step.content}</p></details>;
@@ -16,6 +24,11 @@ export default function PlanPanel({ initial, folderId = null, onClose, onChange 
   const dialog = useRef(null);
   const stop = useRef(false);
   const key = useRef(null);
+  const [timing, setTiming] = useState(null);
+  function updateTiming(field, value) {
+    key.current = null;
+    setTiming(old => ({...old, [field]: value}));
+  }
   const [goal, setGoal] = useState(initial);
   const [recent, setRecent] = useState([]);
   const [plan, setPlan] = useState(null);
@@ -43,7 +56,7 @@ export default function PlanPanel({ initial, folderId = null, onClose, onChange 
   function preview() {
     key.current ??= uuid();
     perform("Preparing preview…", async () => {
-      setPlan(await api.proposePlan({ request_id: key.current, goal: goal.trim(), folder_id: folderId }));
+      setPlan(await api.proposePlan({ request_id: key.current, goal: goal.trim(), folder_id: folderId, schedule: timing }));
     });
   }
 
@@ -82,6 +95,21 @@ export default function PlanPanel({ initial, folderId = null, onClose, onChange 
           placeholder="Create a project folder, a 10-day roadmap, 10 tasks per day and a PDF."
           onChange={e => { key.current = null; setGoal(e.target.value); }} />
       </label>
+      <label><input type="checkbox" disabled={!!busy} checked={!!timing}
+        onChange={e => {
+          key.current = null;
+          setTiming(e.target.checked ? {start: tomorrow(), zone: deviceZone, minutes: 25,
+            days: 10, window_minutes: 300, reminder: 10} : null);
+        }} /> Schedule plan tasks</label>
+      {timing && <fieldset className="slot-fields" disabled={!!busy}>
+        <label>First day and daily start<input type="datetime-local" value={timing.start}
+          onChange={e => updateTiming("start",e.target.value)} /></label>
+        <label>Time zone<input value={timing.zone} onChange={e => updateTiming("zone",e.target.value)} /></label>
+        {[["days","Days",1,31],["window_minutes","Daily window (min)",5,960],
+          ["minutes","Minutes per task",5,720],["reminder","Remind minutes before",0,10080]].map(([field,label,min,max]) =>
+          <label key={field}>{label}<input type="number" min={min} max={max} value={timing[field] ?? ""}
+            onChange={e => updateTiming(field,e.target.value === "" ? null : Number(e.target.value))} /></label>)}
+      </fieldset>}
       <button className="primary" disabled={!!busy || !goal.trim()} onClick={preview}>Preview plan</button>
       {recent.length > 0 && <h3>Recent plans</h3>}
       {recent.map(row => <button className="recent" key={row.id} disabled={!!busy}

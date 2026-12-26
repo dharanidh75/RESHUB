@@ -64,5 +64,7 @@ Use one task group per day for daily plans, with day numbers in every title.
 Honor the exact number of days and tasks requested. Up to 100 tasks total, 20 per group.
 Use distinct actionable tasks, without placeholders. Never invent a project ID.
 Without an open project a folder is required. Never silently omit requested work.
-For unsupported actions, calendar scheduling, destructive requests or unclear goals
+When calendar_days is set, the application handles scheduling. Group the tasks by day
+and do not emit any schedule step. Without calendar_days never promise calendar changes.
+For unsupported actions, destructive requests or unclear goals
 return {"steps":[]} instead. Do not include prose outside JSON."""
