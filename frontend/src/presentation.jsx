@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { motion, useScroll, useTransform, useInView } from 'framer-motion';
+import { motion as Motion, useScroll, useTransform, useInView } from 'framer-motion';
 import * as THREE from 'three';
 import { 
   Brain, 
@@ -85,7 +85,7 @@ function getParticleShapeText(text, scale = 1.0) {
       }
     }
     return positions.length > 0 ? positions : generateFallbackShape();
-  } catch (err) {
+  } catch {
     return generateFallbackShape();
   }
 }
@@ -129,7 +129,7 @@ async function getParticleShapeIcon(IconComponent, scale = 1.25) {
             }
           }
           resolve(positions.length > 0 ? positions : generateFallbackShape());
-        } catch (e) {
+        } catch {
           resolve(generateFallbackShape());
         }
       };
@@ -139,7 +139,7 @@ async function getParticleShapeIcon(IconComponent, scale = 1.25) {
       setTimeout(() => {
         resolve(generateFallbackShape());
       }, 600);
-    } catch (e) {
+    } catch {
       resolve(generateFallbackShape());
     }
   });
@@ -177,14 +177,30 @@ const ScrollSection = ({ children, scrollYProgress, index, totalSections, fullWi
 
   return (
     <div className="pres-section">
-      <motion.div style={{ opacity, y }} className={fullWidth ? "pres-content-full" : "pres-content-box"}>
+      <Motion.div style={{ opacity, y }} className={fullWidth ? "pres-content-full" : "pres-content-box"}>
         {children}
-      </motion.div>
+      </Motion.div>
     </div>
   );
 };
 
 // Interactive Animated FileRAG Architecture Diagram Component
+const NodeObj = ({ isInView, x, y, icon: Icon, title, desc, delay, accent = "#00f5ff" }) => (
+    <foreignObject x={x - 80} y={y - 80} width="160" height="160">
+      <Motion.div 
+        initial={{ scale: 0, opacity: 0 }}
+        animate={isInView ? { scale: 1, opacity: 1 } : { scale: 0, opacity: 0 }}
+        transition={{ delay, duration: 0.45, type: "spring" }}
+        className="pres-workflow-node"
+        style={{ borderColor: `${accent}55` }}
+      >
+        {React.createElement(Icon, { weight: "regular", className: "pres-node-icon", style: { color: accent }, "aria-hidden": true })}
+        <div className="pres-node-title">{title}</div>
+        <div className="pres-node-desc">{desc}</div>
+      </Motion.div>
+    </foreignObject>
+  );
+
 const FileRagArchitectureDiagram = () => {
   const containerRef = useRef(null);
   const isInView = useInView(containerRef, { once: false, margin: "-10%" });
@@ -209,22 +225,6 @@ const FileRagArchitectureDiagram = () => {
     }
   };
 
-  const NodeObj = ({ x, y, icon: Icon, title, desc, delay, accent = "#00f5ff" }) => (
-    <foreignObject x={x - 80} y={y - 80} width="160" height="160">
-      <motion.div 
-        initial={{ scale: 0, opacity: 0 }}
-        animate={isInView ? { scale: 1, opacity: 1 } : { scale: 0, opacity: 0 }}
-        transition={{ delay, duration: 0.45, type: "spring" }}
-        className="pres-workflow-node"
-        style={{ borderColor: `${accent}55` }}
-      >
-        <Icon weight="regular" className="pres-node-icon" style={{ color: accent }} aria-hidden="true" />
-        <div className="pres-node-title">{title}</div>
-        <div className="pres-node-desc">{desc}</div>
-      </motion.div>
-    </foreignObject>
-  );
-
   return (
     <div ref={containerRef} className="pres-workflow-container">
       <svg viewBox="0 0 1000 520" className="pres-workflow-svg">
@@ -241,49 +241,49 @@ const FileRagArchitectureDiagram = () => {
         </defs>
 
         {/* Connecting Data Paths */}
-        <motion.path id="fp1" d="M 120 260 L 270 260" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
+        <Motion.path id="fp1" d="M 120 260 L 270 260" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
           variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
         
         {/* Branch: Drift check -> Distill Buffer or Direct */}
-        <motion.path id="fp2" d="M 270 260 C 340 260, 340 130, 430 130" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
+        <Motion.path id="fp2" d="M 270 260 C 340 260, 340 130, 430 130" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
           variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
-        <motion.path id="fp3" d="M 270 260 C 340 260, 340 390, 430 390" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
+        <Motion.path id="fp3" d="M 270 260 C 340 260, 340 390, 430 390" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
           variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
 
         {/* Distillation path to Soul File */}
-        <motion.path id="fp4" d="M 590 130 L 650 130" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
+        <Motion.path id="fp4" d="M 590 130 L 650 130" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
           variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
         
         {/* Soul file feeds Hybrid Retriever */}
-        <motion.path id="fp5" d="M 730 190 C 730 240, 510 320, 510 390" stroke="url(#ragLineGrad)" strokeWidth="2.5" strokeDasharray="5,5" fill="none" 
+        <Motion.path id="fp5" d="M 730 190 C 730 240, 510 320, 510 390" stroke="url(#ragLineGrad)" strokeWidth="2.5" strokeDasharray="5,5" fill="none" 
           variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
 
         {/* Hybrid Retriever to Context Scope & LLM */}
-        <motion.path id="fp6" d="M 590 390 L 730 390" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
+        <Motion.path id="fp6" d="M 590 390 L 730 390" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
           variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
-        <motion.path id="fp7" d="M 890 390 L 940 260" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
+        <Motion.path id="fp7" d="M 890 390 L 940 260" stroke="url(#ragLineGrad)" strokeWidth="3" fill="none" 
           variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
-        <motion.path id="fp8" d="M 810 130 C 880 130, 900 200, 940 260" stroke="url(#ragLineGrad)" strokeWidth="2" strokeDasharray="4,4" fill="none" 
+        <Motion.path id="fp8" d="M 810 130 C 880 130, 900 200, 940 260" stroke="url(#ragLineGrad)" strokeWidth="2" strokeDasharray="4,4" fill="none" 
           variants={pathVariants} initial="hidden" animate={isInView ? "visible" : "hidden"} />
 
         {/* Nodes */}
-        <NodeObj x={100} y={260} icon={User} title="User Prompt" desc="Incoming Turn" delay={0.1} accent="#00f5ff" />
-        <NodeObj x={270} y={260} icon={Brain} title="Topic Drift" desc="Cosine < 0.25" delay={0.2} accent="#3b82f6" />
-        <NodeObj x={510} y={130} icon={ArrowsSplit} title="Distillation" desc="Groq Llama-70B" delay={0.35} accent="#c084fc" />
-        <NodeObj x={730} y={130} icon={FileText} title="Soul File" desc="users/{id}.txt" delay={0.5} accent="#10b981" />
-        <NodeObj x={510} y={390} icon={TreeStructure} title="Hybrid Search" desc="BM25 + ChromaDB" delay={0.4} accent="#38bdf8" />
-        <NodeObj x={810} y={390} icon={ShareNetwork} title="Context Scope" desc="Top-K Fused" delay={0.6} accent="#c084fc" />
-        <NodeObj x={940} y={260} icon={Cpu} title="LLM Response" desc="Grounded Stream" delay={0.75} accent="#00f5ff" />
+        <NodeObj isInView={isInView} x={100} y={260} icon={User} title="User Prompt" desc="Incoming Turn" delay={0.1} accent="#00f5ff" />
+        <NodeObj isInView={isInView} x={270} y={260} icon={Brain} title="Topic Drift" desc="Cosine < 0.25" delay={0.2} accent="#3b82f6" />
+        <NodeObj isInView={isInView} x={510} y={130} icon={ArrowsSplit} title="Distillation" desc="Groq Llama-70B" delay={0.35} accent="#c084fc" />
+        <NodeObj isInView={isInView} x={730} y={130} icon={FileText} title="Soul File" desc="users/{id}.txt" delay={0.5} accent="#10b981" />
+        <NodeObj isInView={isInView} x={510} y={390} icon={TreeStructure} title="Hybrid Search" desc="BM25 + ChromaDB" delay={0.4} accent="#38bdf8" />
+        <NodeObj isInView={isInView} x={810} y={390} icon={ShareNetwork} title="Context Scope" desc="Top-K Fused" delay={0.6} accent="#c084fc" />
+        <NodeObj isInView={isInView} x={940} y={260} icon={Cpu} title="LLM Response" desc="Grounded Stream" delay={0.75} accent="#00f5ff" />
 
         {/* Pulsing Signal Particles on Paths */}
         {isInView && (
           <>
-            <motion.circle r="5" fill="#00f5ff" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 120 260 L 270 260')" }} />
-            <motion.circle r="5" fill="#c084fc" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 270 260 C 340 260, 340 130, 430 130')" }} />
-            <motion.circle r="5" fill="#38bdf8" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 270 260 C 340 260, 340 390, 430 390')" }} />
-            <motion.circle r="5" fill="#10b981" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 590 130 L 650 130')" }} />
-            <motion.circle r="5" fill="#c084fc" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 590 390 L 730 390')" }} />
-            <motion.circle r="5" fill="#00f5ff" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 890 390 L 940 260')" }} />
+            <Motion.circle r="5" fill="#00f5ff" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 120 260 L 270 260')" }} />
+            <Motion.circle r="5" fill="#c084fc" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 270 260 C 340 260, 340 130, 430 130')" }} />
+            <Motion.circle r="5" fill="#38bdf8" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 270 260 C 340 260, 340 390, 430 390')" }} />
+            <Motion.circle r="5" fill="#10b981" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 590 130 L 650 130')" }} />
+            <Motion.circle r="5" fill="#c084fc" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 590 390 L 730 390')" }} />
+            <Motion.circle r="5" fill="#00f5ff" filter="url(#ragGlow)" variants={dotVariants} animate="animate" style={{ offsetPath: "path('M 890 390 L 940 260')" }} />
           </>
         )}
       </svg>
@@ -461,7 +461,7 @@ export default function Presentation() {
       });
       renderer.dispose();
     };
-  }, []);
+  }, [scrollYProgress]);
 
   return (
     <>

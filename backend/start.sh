@@ -1,8 +1,4 @@
-#!/bin/bash
-
-# Move to backend directory
+#!/bin/sh
+set -eu
 cd "$(dirname "$0")"
-
-# Start Gunicorn with Uvicorn workers
-echo "Starting Gunicorn Web Server on port 8000..."
-../.venv/bin/gunicorn main:app -c gunicorn_conf.py
+exec python -m uvicorn main:app --host 0.0.0.0 --port "${PORT:-8000}"

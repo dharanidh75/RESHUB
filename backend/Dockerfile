@@ -9,15 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY requirements.txt .
 
-# Install CPU-only torch FIRST — pins it before sentence-transformers pulls in the 2.5GB CUDA build
-RUN pip install --no-cache-dir \
-    "torch==2.2.0+cpu" \
-"torchvision==0.17.0+cpu" \
-    --extra-index-url https://download.pytorch.org/whl/cpu
-
-# Install everything else — torch already satisfied (CPU), won't be upgraded
-RUN pip install --no-cache-dir -r requirements.txt \
-    --extra-index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir -r requirements.txt
 
 # ─── Stage 2: Runtime ─────────────────────────────────────────────────────────
 FROM python:3.12-slim AS runtime
@@ -35,7 +27,6 @@ COPY . .
 
 RUN mkdir -p /data/chroma /data/uploads
 
-ENV SENTENCE_TRANSFORMERS_HOME=/data/models
 ENV CHROMA_PATH=/data/chroma
 ENV UPLOADS_DIR=/data/uploads
 

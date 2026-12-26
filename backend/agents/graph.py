@@ -18,6 +18,7 @@ from langgraph.graph import END, START, StateGraph
 
 # Import sub-modules
 from agents.classifier import classify_and_route
+from action_service import create_batch
 from agents.item_tools import item_tool
 from agents.folder_tools import FOLDER_TOOLS, folder_tool
 from folder_service import FolderService
@@ -79,6 +80,8 @@ def _dispatch(tool: str, args: dict, state: AgentState) -> dict:
     folder_id = state.get("folder_id")
 
     user_id = state["user_id"]
+    if tool == "create_batch":
+        return create_batch(db, user_id, folder_id, args)
     if tool in FOLDER_TOOLS:
         return folder_tool(tool, args["folder_name"], FolderService(db, user_id))
     if tool in {"create_todo", "delete_todo", "create_note", "delete_note"}:

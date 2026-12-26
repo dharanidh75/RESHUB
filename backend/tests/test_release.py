@@ -1,0 +1,77 @@
+"""Offline integration checks with isolated SQL and vector storage."""
+import json
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+from firebase_admin import auth
+from groq import Groq
+
+with patch("sqlalchemy.create_engine", return_value=create_engine("sqlite://")):
+    from database import Base, User, Folder, Task, Note
+    from agents.graph import run_graph
+    from action_service import create_batch
+    from account_cleanup import delete_identity, delete_collection
+    from rag.retrieval import retrieve_passages
+
+
+class IntegrationTests(TestCase):
+    def setUp(self):
+        engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+        self.addCleanup(engine.dispose)
+        Base.metadata.create_all(engine)
+        self.db = Session(engine)
+        self.addCleanup(self.db.close)
+        self.db.add_all([User(id=i, username=str(i), email=f"{i}@example.org") for i in (1, 2)])
+        self.db.commit()
+
+    def test_folder_and_ten_tasks(self):
+        def call(name, **kwargs):
+            return SimpleNamespace(function=SimpleNamespace(name=name, arguments=json.dumps(kwargs)))
+        calls = [call("create_folder", folder_name="Study")]
+        calls.extend(call("create_todo", todo_name=f"Day {i}") for i in range(1, 11))
+        calls.append(call("create_note", note_title="Progress"))
+        provider = Mock()
+        provider.complete.return_value.choices = [SimpleNamespace(message=SimpleNamespace(tool_calls=calls))]
+        result = run_graph("Create Study with ten daily tasks and a progress note", "u", "JD",
+                           self.db, 1, "s", providers=provider)
+        self.assertEqual(result["agent_result"]["status"], "success")
+        self.assertEqual(self.db.query(Task).count(), 10)
+        self.assertEqual(self.db.query(Note).count(), 1)
+        self.assertEqual(self.db.query(Folder).one().user_id, 1)
+        provider.retrieve.assert_not_called()
+
+    def test_atomic_failure_and_scope(self):
+        actions = [{"kind": "create_folder", "name": "Project"},
+                   {"kind": "create_todo", "name": "First"},
+                   {"kind": "create_todo", "name": "Second"}]
+        with patch.object(self.db, "commit", side_effect=RuntimeError), self.assertRaises(RuntimeError):
+            create_batch(self.db, 1, None, {"actions": actions})
+        self.assertEqual(self.db.query(Folder).count(), 0)
+        self.db.add(Folder(id=4, name="Private", user_id=2))
+        self.db.commit()
+        self.assertEqual(create_batch(self.db, 1, 4, {"actions": actions[1:]})["status"], "error")
+        self.assertEqual(self.db.query(Task).count(), 0)
+
+    def test_real_chroma_scope_and_cleanup(self):
+        import chromadb
+        client = chromadb.EphemeralClient(settings=chromadb.Settings(anonymized_telemetry=False))
+        name = f"test_{uuid4().hex}"
+        store = client.create_collection(name, embedding_function=None)
+        self.addCleanup(delete_collection, client, name)
+        store.add(ids=["active", "deleted"], documents=["active file", "hidden file"],
+                  embeddings=[[1., 0.], [0., 1.]], metadatas=[{"resource_id": 1}, {"resource_id": 2}])
+        rows = retrieve_passages(store, lambda _: [[0., 1.]], "file", 2, where={"resource_id": {"$in": [1]}})
+        self.assertEqual([p.key for p in rows], ["active"])
+        delete_collection(client, name)
+        self.assertNotIn(name, [c.name for c in client.list_collections()])
+
+    def test_provider_clients_offline(self):
+        with Groq(api_key="offline-test-only"):
+            pass
+        with patch.object(auth, "delete_user", side_effect=auth.UserNotFoundError("already removed")):
+            delete_identity("test-account")

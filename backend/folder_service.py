@@ -47,10 +47,13 @@ class FolderService:
 
     def create(self, data: FolderCreate) -> FolderView:
         with transaction(self.db):
-            row = Folder(user_id=self.owner, **data.model_dump())
-            self.db.add(row)
-            self.db.flush()
-            return FolderView.from_row(row)
+            return self.stage_create(data)
+
+    def stage_create(self, data: FolderCreate) -> FolderView:
+        row = Folder(user_id=self.owner, **data.model_dump())
+        self.db.add(row)
+        self.db.flush()
+        return FolderView.from_row(row)
 
     def update(self, folder_id: int, data: FolderUpdate) -> FolderView:
         with transaction(self.db):

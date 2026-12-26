@@ -4,7 +4,7 @@ import "./profile.css";
 import "./loading.css";
 import { api } from "./api";
 import { auth } from "./firebase";
-import { signOut, verifyBeforeUpdateEmail, updatePassword, reauthenticateWithCredential, EmailAuthProvider, deleteUser } from "firebase/auth";
+import { signOut, verifyBeforeUpdateEmail, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "firebase/auth";
 
 /* ── Skeleton for profile page ──────────────────────────────────────────── */
 function ProfileSkeleton() {

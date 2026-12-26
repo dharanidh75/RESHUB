@@ -1,13 +1,12 @@
 import HistoryList from "./HistoryList";
-import { useState, useEffect, useRef, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
+import { motion as Motion, AnimatePresence } from "framer-motion";
 import { Route, Routes, Link, useNavigate, Navigate, useLocation } from "react-router-dom";
 import Profile from "./profile";
 import ProjectFolder from "./project_folder";
 import Auth from "./auth";
-import Presentation from "./presentation";
 import trash_b from "./assets/trash_bin.png";
-import { api, isLoggedIn } from "./api";
+import { api } from "./api";
 import { v4 as uuidv4 } from "uuid";
 import "./App.css";
 import "./loading.css";
@@ -144,6 +143,8 @@ function PublicRoute({ children, user }) {
 }
 
 /* ── App ──────────────────────────────────────────────────────────────────── */
+const Presentation = lazy(() => import("./presentation"));
+
 function App() {
   const [user, setUser] = useState(undefined);
   const location = useLocation();
@@ -170,8 +171,9 @@ function App() {
         clearTimeout(timer);
       };
     } catch (e) {
-      console.warn("Firebase error:", e);
-      setUser(null);
+      console.warn("Firebase initialization failed", e.name);
+      const fallback = setTimeout(() => setUser(null), 0);
+      return () => clearTimeout(fallback);
     }
   }, []);
 
@@ -179,7 +181,7 @@ function App() {
   if (location.pathname === "/presentation") {
     return (
       <Routes>
-        <Route path="/presentation" element={<Presentation />} />
+        <Route path="/presentation" element={<Suspense fallback={<span role="status">Loading presentation…</span>}><Presentation /></Suspense>} />
       </Routes>
     );
   }
@@ -203,7 +205,7 @@ function App() {
       <Route path="/project_folder/:folderId" element={<ProtectedRoute user={user}><ProjectFolder /></ProtectedRoute>} />
 
       {/* Interactive Presentation Route */}
-      <Route path="/presentation" element={<Presentation />} />
+      <Route path="/presentation" element={<Suspense fallback={<span role="status">Loading presentation…</span>}><Presentation /></Suspense>} />
 
       {/* Fallback Catch-All Route */}
       <Route path="*" element={<Navigate to="/" replace />} />
@@ -269,7 +271,7 @@ function FlyingClone({ data, onComplete }) {
   const dur = type === "delete" ? 1.1 : 0.72;
 
   return (
-    <motion.div
+    <Motion.div
       style={{ position: "fixed", left: 0, top: 0, width: 100, zIndex: 9999, pointerEvents: "none" }}
       initial={{ x: ox, y: oy, scale: 1, rotate: 0, opacity: 1 }}
       animate={{
@@ -303,7 +305,7 @@ function FlyingClone({ data, onComplete }) {
         </div>
         <p style={{ fontSize: 11, fontWeight: 500, textAlign: "center", color: "#1a2e35", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", width: 100 }}>{name}</p>
       </div>
-    </motion.div>
+    </Motion.div>
   );
 }
 
@@ -484,7 +486,7 @@ function Home() {
     <div className="app">
       {toastEl}
       <div className="nav">
-        <motion.img
+        <Motion.img
           src="/favicon.png"
           alt="logo"
           style={{ width: 50, height: 50 }}
@@ -538,7 +540,7 @@ function Home() {
           </div>
 
           <AnimatePresence mode="wait">
-            <motion.div
+            <Motion.div
               key={viewMode}
               className="folder_rack"
               initial={{ opacity: 0, x: viewMode === "archived" ? 60 : -60 }}
@@ -558,7 +560,7 @@ function Home() {
                 </p>
               )}
               {!loading && filtered.map((folder) => (
-                <motion.div
+                <Motion.div
                   key={folder.id}
                   data-folder-id={folder.id}
                   className={`folder_item_wrapper${deletingId === folder.id ? " deleting" : ""}`}
@@ -575,9 +577,9 @@ function Home() {
                       <span className="btn-spinner btn-spinner--dark" style={{ width: 10, height: 10 }} />
                     </button>
                   )}
-                </motion.div>
+                </Motion.div>
               ))}
-            </motion.div>
+            </Motion.div>
           </AnimatePresence>
 
           {/* Absolute Dashboard Actions */}
@@ -700,9 +702,9 @@ function Home() {
 /* ── AnimatedFolder Component ─────────────────────────────────────────────── */
 function AnimatedFolder() {
   return (
-    <motion.div className="animated-folder" whileHover="hover">
+    <Motion.div className="animated-folder" whileHover="hover">
       <div className="folder-back"></div>
-      <motion.div
+      <Motion.div
         className="folder-docs"
         variants={{ hover: { y: -18 } }}
         initial={{ y: 0 }}
@@ -721,13 +723,13 @@ function AnimatedFolder() {
           <div className="doc-line" />
           <div className="doc-line short" />
         </div>
-      </motion.div>
-      <motion.div
+      </Motion.div>
+      <Motion.div
         className="folder-front"
         variants={{ hover: { rotateX: 25 } }}
         initial={{ rotateX: 0 }}
       />
-    </motion.div>
+    </Motion.div>
   );
 }
 
@@ -949,7 +951,7 @@ function HomeChatbot({ folders, setFolders }) {
           <div className="chat-messages">
             <AnimatePresence>
               {messages.map((m, i) => (
-                <motion.div
+                <Motion.div
                   key={i}
                   className={`chat-bubble ${m.role}`}
                   initial={{ opacity: 0, scale: 0.8, y: 10, originX: m.role === 'bot' ? 0 : 1 }}
@@ -974,7 +976,7 @@ function HomeChatbot({ folders, setFolders }) {
                       <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "docx")}>📝 DOCX</button>
                     </div>
                   )}
-                </motion.div>
+                </Motion.div>
               ))}
             </AnimatePresence>
             {chatLoading && (

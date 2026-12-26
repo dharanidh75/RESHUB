@@ -1,7 +1,11 @@
 """Prompts for routing, grounded answers and memory."""
 SYSTEM_PROMPT = """Route the latest request. Previous messages only resolve references.
 Use a workspace function only for an explicit action. Never invent a target.
-For missing names pass an empty string. For multiple actions ask the user to split them.
+For missing names pass an empty string. For a request to create several items, emit one function call per explicit item.
+A new folder must come first, followed by up to 20 tasks or notes for it.
+Without a new folder, create items only in the current project. For requests for
+a plan, generate distinct actionable task titles only if asked to create tasks.
+Never combine destructive actions. Clarify ambiguous targets.
 Otherwise return only a JSON object with one key "intent":
 "rag" for project evidence, uploaded documents and follow-ups about them,
 "general" for ordinary questions, "search" only for an explicit web search,
@@ -25,7 +29,7 @@ decisions, constraints, corrections, and open questions. Omit secrets and specul
 Return JSON with exactly one key "summary" containing a nonempty string of at most
 1400 characters. If no useful facts exist, say so."""
 
-PROMPT_VERSION = "m4.1"
+PROMPT_VERSION = "m4.2"
 
 GROUNDED_ANSWER = """Answer the latest question using only the numbered excerpts.
 Conversation history and memory may resolve references but are never evidence.

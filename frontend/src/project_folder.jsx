@@ -1,7 +1,7 @@
 import HistoryList from "./HistoryList";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion as Motion, AnimatePresence } from "framer-motion";
 import { api } from "./api";
 import { ConfirmBox } from "./App";
 import { v4 as uuidv4 } from "uuid";
@@ -70,7 +70,7 @@ function fileIcon(filename) {
   return "📃";
 }
 
-function fileBg(filename) {
+function fileBg() {
   return "#e8f0fd"; // all cards blue
 }
 
@@ -565,7 +565,7 @@ function ProjectFolder() {
 
       {/* ── NAV ─────────────────────────────────────────────────────────── */}
       <div className="nav">
-        <motion.img
+        <Motion.img
           src="/favicon.png"
           alt="ResHub logo"
           className="floating-logo"
@@ -617,7 +617,7 @@ function ProjectFolder() {
           <AnimatePresence mode="wait">
             {/* ── Resources ─────────────────────────────────────────────────── */}
             {activeTab === "resources" && (
-              <motion.div
+              <Motion.div
                 key="resources"
                 className="resources-section"
                 initial={{ opacity: 0, y: 15 }}
@@ -644,7 +644,7 @@ function ProjectFolder() {
                       </button>
                       <AnimatePresence>
                         {showSummaryDropdown && (
-                          <motion.div
+                          <Motion.div
                             className="summary-dropdown-menu"
                             initial={{ opacity: 0, scale: 0.8, rotate: -15, transformOrigin: 'top right' }}
                             animate={{ opacity: 1, scale: 1, rotate: 0 }}
@@ -655,7 +655,7 @@ function ProjectFolder() {
                             <button onClick={() => handleGenerateDoc("pdf")}>📄 PDF</button>
                             <button onClick={() => handleGenerateDoc("ppt")}>📊 PPT</button>
                             <button onClick={() => handleGenerateDoc("spreadsheet")}>📈 Spreadsheet</button>
-                          </motion.div>
+                          </Motion.div>
                         )}
                       </AnimatePresence>
                     </div>
@@ -688,10 +688,10 @@ function ProjectFolder() {
                   ) : (
                     <AnimatePresence>
                       {resources.map((r, i) => (
-                        <motion.div
+                        <Motion.div
                           key={r.id}
                           className={`file-card${deletingRes === r.id ? " deleting" : ""}${loadingRes === r.id ? " loading" : ""}`}
-                          style={{ background: fileBg(r.filename), animationDelay: `${i * 0.1}s` }}
+                          style={{ background: fileBg(), animationDelay: `${i * 0.1}s` }}
                           onClick={() => loadingRes === r.id ? null : handleViewResource(r)}
                           title={`Click to open ${r.filename}`}
                           whileHover={{ scale: 1.02 }}
@@ -740,17 +740,17 @@ function ProjectFolder() {
                                 : "✕"}
                             </button>
                           </div>
-                        </motion.div>
+                        </Motion.div>
                       ))}
                     </AnimatePresence>
                   )}
                 </div>
-              </motion.div>
+              </Motion.div>
             )}
 
             {/* ── Notes ─────────────────────────────────────────────────────── */}
             {activeTab === "notes" && (
-              <motion.div
+              <Motion.div
                 key="notes"
                 className="notes-section"
                 initial={{ opacity: 0, y: 15 }}
@@ -775,7 +775,7 @@ function ProjectFolder() {
                     ) : (
                       <AnimatePresence>
                         {notes.map((n, i) => (
-                          <motion.div
+                          <Motion.div
                             key={n.id}
                             className={`note-item ${activeNote?.id === n.id ? "active" : ""}`}
                             style={{ animationDelay: `${i * 0.1}s` }}
@@ -790,7 +790,7 @@ function ProjectFolder() {
                               className="resource-delete-btn"
                               onClick={(e) => { e.stopPropagation(); handleDeleteNote(n.id); }}
                             >✕</button>
-                          </motion.div>
+                          </Motion.div>
                         ))}
                       </AnimatePresence>
                     )}
@@ -821,12 +821,12 @@ function ProjectFolder() {
                     </div>
                   )}
                 </div>
-              </motion.div>
+              </Motion.div>
             )}
 
             {/* ── Todo ──────────────────────────────────────────────────────── */}
             {activeTab === "todo" && (
-              <motion.div
+              <Motion.div
                 key="todo"
                 className="todo-section"
                 initial={{ opacity: 0, y: 15 }}
@@ -846,7 +846,7 @@ function ProjectFolder() {
                   ) : (
                     <AnimatePresence>
                       {tasks.map((task, i) => (
-                        <motion.li
+                        <Motion.li
                           key={task.id}
                           className={`task-item ${togglingTask === task.id ? " toggling" : ""}`}
                           style={{ animationDelay: `${i * 0.1}s` }}
@@ -883,12 +883,12 @@ function ProjectFolder() {
                               ? <span className="btn-spinner btn-spinner--dark" style={{ width: 10, height: 10 }} />
                               : "✕"}
                           </button>
-                        </motion.li>
+                        </Motion.li>
                       ))}
                     </AnimatePresence>
                   )}
                 </ul>
-              </motion.div>
+              </Motion.div>
             )}
           </AnimatePresence>
         </div>
@@ -932,7 +932,7 @@ function ProjectFolder() {
               <div className="chat-messages">
                 <AnimatePresence>
                   {messages.map((m, i) => (
-                    <motion.div
+                    <Motion.div
                       key={i}
                       className={`chat-bubble ${m.role}`}
                       initial={{ opacity: 0, scale: 0.8, y: 10, originX: m.role === 'bot' ? 0 : 1 }}
@@ -962,7 +962,7 @@ function ProjectFolder() {
                           }}
                         >📝 Copy to Notes</button>
                       )}
-                    </motion.div>
+                    </Motion.div>
                   ))}
                 </AnimatePresence>
                 {chatLoading && (

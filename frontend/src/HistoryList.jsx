@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 
 const pageSize = 20;
@@ -12,7 +12,7 @@ export default function HistoryList({ folderId, active, deleting, onLoad, onDele
   const [refresh, setRefresh] = useState(0);
   const sequence = useRef(0);
 
-  async function fetchPage(before) {
+  const fetchPage = useCallback(async (before) => {
     const id = ++sequence.current;
     setBusy(true);
     setError("");
@@ -26,15 +26,19 @@ export default function HistoryList({ folderId, active, deleting, onLoad, onDele
     } finally {
       if (id === sequence.current) setBusy(false);
     }
-  }
+  }, [folderId, query]);
 
   useEffect(() => {
-    setRows([]);
-    setMore(false);
-    setBusy(true);
-    const timer = setTimeout(() => fetchPage(), query ? 250 : 0);
-    return () => { clearTimeout(timer); sequence.current++; };
-  }, [query, folderId, revision, refresh]);
+    const timer = setTimeout(() => {
+      setRows([]);
+      setMore(false);
+      fetchPage();
+    }, query ? 250 : 0);
+    return () => {
+      clearTimeout(timer);
+      sequence.current += 1;
+    };
+  }, [fetchPage, query, revision, refresh]);
 
   async function edit(row, title) {
     const next = window.prompt("Conversation title", title)?.trim();

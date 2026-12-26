@@ -9,6 +9,7 @@ from settings import MODEL
 from providers import AssistantProviders
 from agents.prompts import SYSTEM_PROMPT, TOOL_DESCRIPTIONS
 from agents.response_schemas import Route
+from action_schemas import CreateBatch
 from pydantic import ValidationError
 
 
@@ -52,13 +53,32 @@ def classify_and_route(state: dict) -> dict:
 
     providers = state.get("providers") or AssistantProviders()
     msg = providers.complete(
-        model=MODEL, tools=TOOLS, tool_choice="auto", temperature=0, max_tokens=512,
+        model=MODEL, tools=TOOLS, tool_choice="auto", temperature=0, max_tokens=1600,
         messages=[{"role": "system", "content": SYSTEM_PROMPT}, *state["messages"][-5:]],
     ).choices[0].message
     clarify = route("pending", "Please specify one action and its target.")
     if msg.tool_calls:
         if len(msg.tool_calls) != 1:
-            return route("pending", "I found multiple actions. Nothing has changed. Which action should I run first?")
+            if len(msg.tool_calls) > 21:
+                return clarify
+            actions = []
+            for entry in msg.tool_calls:
+                call = entry.function
+                if call.name not in {"create_folder", "create_note", "create_todo"}:
+                    return route("pending", "Only creations can be grouped. Nothing was changed.")
+                key = TOOL_REQUIRED_ARG[call.name]
+                try:
+                    args = json.loads(call.arguments)
+                except (TypeError, ValueError):
+                    return clarify
+                if not isinstance(args, dict) or set(args) != {key}:
+                    return clarify
+                actions.append({"kind": call.name, "name": args[key]})
+            try:
+                batch = CreateBatch(actions=actions)
+            except ValidationError:
+                return clarify
+            return route("tool_call", tool="create_batch", args=batch.model_dump())
         call = msg.tool_calls[0].function
         if call.name not in TOOL_REQUIRED_ARG:
             return clarify
