@@ -5,7 +5,10 @@ BRIEFS = {
     "detailed": "Explain purpose, approach, findings, limitations and next steps.",
     "technical": "Describe methods, assumptions, implementation and measured outcomes.",
     "literature-review": "Group studies by theme and contrast methods and findings.",
-    "comparative": "Compare sources on shared criteria and identify disagreements.",
+    "comparative": """Each numbered source is a distinct paper. Compare ALL papers under shared headings
+such as purpose, approach and findings. Under each heading, contrast the papers using one
+finding per paper, citing only that paper's own evidence. Include every source at least once.
+Do not infer differences from missing evidence. Use short exact quotes.""",
     "research-gap": "Separate observed limitations from proposed research questions.",
     "progress-report": "Separate completed work, blockers and planned work. Do not infer status.",
     "exam-note": "Group definitions, key concepts and short revision questions with answers.",

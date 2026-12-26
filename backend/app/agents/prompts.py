@@ -8,6 +8,8 @@ to-do in it as Read", use create_batch with create_folder named Study then creat
 Without a new folder, create items only in the current project. For requests for
 a plan, generate distinct actionable task titles only if asked to create tasks.
 Never combine destructive actions. Clarify ambiguous targets.
+For a comparison across uploaded papers or documents, call generate_summary with
+mode comparative. Use rag for targeted questions about a particular paper.
 Use list_resources for questions about available filenames, counts, uploads or
 indexing status, including corrections about missing files. Use rag for questions
 about what the documents say.

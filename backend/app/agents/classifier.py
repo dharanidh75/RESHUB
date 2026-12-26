@@ -97,7 +97,19 @@ _SUMMARY = re.compile(
 )
 
 
+_COMPARE_UPLOADS = re.compile(
+    r"(?:(?:can|could|would) you )?(?:please )?"
+    r"(?:compare|contrast|compare and contrast|(?:show |give me )?(?:the )?differences between) "
+    r"(?:(?:all|of|the|my|these|those|uploaded|indexed|research|both|\d+) ){0,8}"
+    r"(?:papers|files|pdfs|documents|articles|studies|resources|uploads)"
+    r"(?: (?:i(?:'ve| have)? uploaded|in (?:this|the) (?:project|folder)|with each other))?"
+    r"(?: please)?[.!?]*", re.I,
+)
+
+
 def project_summary_mode(text):
+    if _COMPARE_UPLOADS.fullmatch(" ".join(text.split())):
+        return "comparative"
     match = _SUMMARY.fullmatch(" ".join(text.lower().replace("’", "'").split()))
     if match:
         mode = match["mode"] or "detailed"

@@ -94,6 +94,50 @@ class IntegrationTests(TestCase):
                          "List files and create a task", "Which files mention attention?"):
             self.assertFalse(asks_for_inventory(question))
 
+    def test_compare_all_papers_from_chat(self):
+        from app.models import Resource
+        from app.agents.classifier import project_summary_mode
+
+        self.assertIsNone(project_summary_mode("Compare attention.pdf and lg-1.pdf"))
+        self.assertIsNone(project_summary_mode("What do these papers say about embeddings?"))
+        self.db.add(Folder(id=7, user_id=1, name="Research"))
+        self.db.add(Note(folder_id=7, title="Unrelated", content="private draft"))
+        names = ["lg-1.pdf", "attention.pdf", "LangChain.pdf"]
+        for key, name in enumerate(names, 1):
+            self.db.add(Resource(id=key, folder_id=7, filename=name, filepath=name, indexed=True))
+        self.db.commit()
+        provider = Mock()
+
+        def chunks(where, limit, include):
+            key, = where["resource_id"]["$in"]
+            return {"documents": [f"Study {key} uses method {key}."] * limit,
+                    "metadatas": [{"resource_id": key, "chunk": i} for i in range(limit)]}
+
+        provider.collection.return_value.get.side_effect = chunks
+        findings = [{"source": i, "text": f"Method {key}", "quote": f"Study {key} uses method {key}."}
+                    for i, key in enumerate([3, 2, 1], 1)]
+        def ask(items):
+            content = json.dumps({"sections": [{"heading": "Methods", "findings": items}]})
+            provider.complete.return_value.choices = [SimpleNamespace(message=SimpleNamespace(content=content))]
+            result = run_graph("Compare all uploaded research papers", "u", "JD", self.db,
+                               1, "s", folder_id=7, providers=provider)
+            return result["final_answer"]
+
+        answer = ask(findings)
+        provider.complete.assert_called_once()
+        provider.retrieve.assert_not_called()
+        self.assertNotIn("private draft", str(provider.complete.call_args))
+        self.assertIn("Methods", answer)
+        for name in names:
+            self.assertIn(name, answer)
+        incomplete = ask(findings[:1])
+        self.assertIn("Source excerpts", incomplete)
+        for name in names:
+            self.assertIn(name, incomplete)
+        provider.collection.return_value.get.side_effect = lambda **kw: {}
+        self.assertIn("no searchable text", ask(findings))
+        self.assertEqual(provider.complete.call_count, 2)
+
     def test_project_summary_from_chat(self):
         from app.models import Resource
         from app.agents.classifier import project_summary_mode

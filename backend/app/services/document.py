@@ -17,8 +17,8 @@ LIMIT = 16
 GROUP = 10
 
 
-def evidence(db, owner, folder_id, collection_for):
-    notes, files = inputs(db, owner, folder_id, LIMIT)
+def evidence(db, owner, folder_id, collection_for, *, compare=False):
+    notes, files = inputs(db, owner, folder_id, LIMIT, files_only=compare)
     sources = {}
     labels = {}
     partial = len(notes) > LIMIT or len(files) > LIMIT or any(not f.indexed for f in files)
@@ -35,6 +35,10 @@ def evidence(db, owner, folder_id, collection_for):
     for key, title, body in notes[:LIMIT]:
         add(f"Note {key} · {title}", body or title)
     names = {f.id: f.filename for f in files[:LIMIT] if f.indexed}
+    if compare and len(files) > LIMIT:
+        raise ServiceError(422, f"Compare up to {LIMIT} uploads at once in a smaller folder.")
+    if compare and len(names) < 2:
+        raise ServiceError(422, "A comparison needs at least two indexed files in this folder.")
     if names:
         collection = collection_for(folder_id)
         # Share the excerpt budget so a large first file cannot crowd out the rest.
@@ -44,11 +48,24 @@ def evidence(db, owner, folder_id, collection_for):
                                   include=["documents", "metadatas"])
             rows = list(zip(data.get("documents") or [], data.get("metadatas") or []))
             partial |= not rows or len(rows) > quota
+            passages = []
             for text, meta in rows[:quota]:
                 if not meta or meta.get("resource_id") != key or not text or not text.strip():
                     partial = True
                     continue
-                add(f"{name} · chunk {meta.get('chunk', '?')}", text)
+                if compare:
+                    passages.append(" ".join(text.split()))
+                else:
+                    add(f"{name} · chunk {meta.get('chunk', '?')}", text)
+            if passages:
+                # Preserve one source ID per file, sharing the input budget across chunks.
+                budget = min(3600, 14400 // len(names)) // len(passages)
+                partial |= any(len(t) > budget for t in passages)
+                index = len(sources) + 1
+                sources[index] = "\n".join(t[:budget] for t in passages)
+                labels[index] = f"File {key} · " + " ".join(name.split())[:150]
+    if compare and len(sources) != len(files):
+        raise ServiceError(422, "Some uploads have no searchable text. Check indexing before comparing all files.")
     return sources, labels, partial
 
 
@@ -76,7 +93,7 @@ class ReportBuilder:
     def build(self, sources, labels, partial, mode):
         original = sources
         brief = BRIEFS[mode]
-        if len(sources) > GROUP:
+        if mode != "comparative" and len(sources) > GROUP:
             reduced = {}
             entries = list(sources.items())
             for start in range(0, len(entries), GROUP):
@@ -92,6 +109,8 @@ class ReportBuilder:
             sections = sections[:1]
             sections[0].findings = sections[0].findings[:3]
         used = sorted({f.source for s in sections for f in s.findings})
+        if mode == "comparative" and set(used) != set(original):
+            raise ServiceError(502, "The comparison omitted a source.")
         return Report(mode=mode, sections=sections, partial=partial,
                       references={i: labels[i] for i in used})
 
@@ -101,7 +120,7 @@ def prepare_document(db, owner, folder_id, mode="detailed", collection_for=proje
     folders = FolderService(db, owner)
     try:
         folders.get(folder_id)
-        sources, labels, partial = evidence(db, owner, folder_id, collection_for)
+        sources, labels, partial = evidence(db, owner, folder_id, collection_for, compare=mode == "comparative")
         if not sources:
             raise ServiceError(422, "Add notes or wait for searchable resources first.")
         if mode == "quick" and len(sources) > GROUP:

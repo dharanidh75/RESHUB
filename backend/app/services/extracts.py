@@ -13,7 +13,7 @@ def highlights(sources, labels):
     groups = defaultdict(list)
     for key, text in sources.items():
         document = labels[key].rsplit(" · chunk ", 1)[0]
-        for sentence in re.split(r"(?<=[.!?])\s+", text):
+        for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
             if len(sentence) > 180:
                 sentence = sentence[:181].rsplit(" ", 1)[0][:180]
             if sentence.strip():
