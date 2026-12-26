@@ -10,11 +10,12 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 with patch("sqlalchemy.create_engine", return_value=create_engine("sqlite://")):
-    from database import AuditLog, Base, Folder, User, get_db
-    from agents.folder_tools import folder_tool
-    from folder_service import FolderService
-    with patch.dict(sys.modules, auth=SimpleNamespace(User=User, get_current_user=lambda: SimpleNamespace(id=1))):
-        from routers.folders import router
+    from app.models import AuditLog, Base, Folder, User
+    from app.db.session import get_db
+    from app.agents.folder_tools import folder_tool
+    from app.services.folder import FolderService
+    with patch.dict(sys.modules, {"app.core.auth": SimpleNamespace(User=User, get_current_user=lambda: SimpleNamespace(id=1))}):
+        from app.routers.folders import router
 
 
 class FolderServiceTests(TestCase):
@@ -75,8 +76,8 @@ class FolderServiceTests(TestCase):
 
     def test_summary_checks_and_save(self):
         from unittest.mock import Mock
-        from database import Note
-        from summary_service import generate_summary
+        from app.models import Note
+        from app.services.summary import generate_summary
 
         client, collection = Mock(), Mock()
         def generate():
@@ -94,9 +95,9 @@ class FolderServiceTests(TestCase):
 
     def test_summary_does_not_write_after_deletion(self):
         from unittest.mock import Mock
-        from database import Note
-        from folder_service import MissingFolder
-        from summary_service import generate_summary
+        from app.models import Note
+        from app.services.folder import MissingFolder
+        from app.services.summary import generate_summary
 
         self.db.add(Note(title="Input", content="Evidence", folder_id=1))
         self.db.commit()

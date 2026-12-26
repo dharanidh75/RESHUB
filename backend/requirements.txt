@@ -1,27 +1,31 @@
+# HTTP API, authentication and configuration
 fastapi==0.111.0
 uvicorn==0.30.1
-sqlalchemy==2.0.30
-
+pydantic==2.14.4
 python-dotenv==1.0.1
 python-multipart==0.0.9
+firebase-admin==6.5.0
+tzdata==2026.6
+
+# PostgreSQL and schema migrations
+sqlalchemy==2.0.30
+psycopg2-binary==2.9.10
+alembic==1.20.1
+
+# Agent, search and retrieval
 langgraph==0.1.19
+typing-extensions==4.16.0
+groq==1.7.0
+httpx[socks]==0.29.0
+duckduckgo-search==8.1.1
 chromadb==1.0.21
+fastembed==0.10.0
+
+# Upload validation, parsing and exports
+python-magic==0.4.27
+pillow==13.0.0
 pypdf==4.2.0
 python-docx==1.1.2
 python-pptx==0.6.23
 openpyxl==3.1.2
-groq>=0.9.0
-
-duckduckgo-search>=6.0.0
-typing-extensions>=4.9.0
-python-magic==0.4.27
-httpx[socks]>=0.27.0,<1
-
-psycopg2-binary==2.9.10
 reportlab==4.2.0
-firebase-admin==6.5.0
-
-pillow>=10.4
-fastembed>=0.4,<1
-pydantic>=2.7,<3
-alembic>=1.13,<2

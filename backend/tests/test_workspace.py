@@ -14,19 +14,20 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 with patch("sqlalchemy.create_engine", return_value=create_engine("sqlite://")):
-    from database import Base, Folder, User, Resource, get_db
-    from auth import verified_claims
-    from api_errors import register_errors
-    from bootstrap import check_schema
-    from document_renderers import _make_docx, _make_pdf, _make_ppt, _make_spreadsheet
-    from document_service import prepare_document
-    from errors import ServiceError
-    from folder_service import FolderService
-    from rag.evidence import excerpts
-    from resource_service import ResourceService
-    from routers import auth_router, resources, drive_router
-    from storage import ResourceStorage
-    from user_service import delete_account, resolve_user
+    from app.models import Base, Folder, User, Resource
+    from app.db.session import get_db
+    from app.core.auth import verified_claims
+    from app.core.api_errors import register_errors
+    from app.core.bootstrap import check_schema
+    from app.views.document_renderers import _make_docx, _make_pdf, _make_ppt, _make_spreadsheet
+    from app.services.document import prepare_document
+    from app.core.errors import ServiceError
+    from app.services.folder import FolderService
+    from app.rag.evidence import excerpts
+    from app.services.resource import ResourceService
+    from app.routers import auth_router, resources, drive_router
+    from app.integrations.storage import ResourceStorage
+    from app.services.user import delete_account, resolve_user
 
 
 class WorkspaceTests(TestCase):
@@ -120,7 +121,7 @@ class WorkspaceTests(TestCase):
         self.assertIsNotNone(self.db.get(User, 1))
 
     def test_avatar_and_profile(self):
-        with patch("user_service.PROFILE_ROOT", self.root):
+        with patch("app.services.user.PROFILE_ROOT", self.root):
             self.assertEqual(self.client.put("/auth/me", json={"name":"JD2"}).json()["name"],"JD2")
             url = "/auth/profile-pic"
             self.assertEqual(self.client.post(url, files={"file":("a.png",b"oops")}).status_code,400)
@@ -153,7 +154,7 @@ class WorkspaceTests(TestCase):
         self.assertEqual(first, resolve_user(self.db, {"uid":"one"}).unique_id)
 
     def test_both_retrieval_paths_filter_deleted_resources(self):
-        from rag.retrieval import retrieve
+        from app.rag.retrieval import retrieve
         store = Mock()
         store.count.return_value = 2
         store.query.return_value = dict(ids=[[]], documents=[[]], metadatas=[[]])
@@ -164,7 +165,7 @@ class WorkspaceTests(TestCase):
         self.assertEqual(store.get.call_args.kwargs["where"], where)
 
     def test_item_tool_scope_and_exact_match(self):
-        from agents.item_tools import item_tool
+        from app.agents.item_tools import item_tool
         def run(action, name, owner=1):
             return item_tool(action, {"todo_name": name}, self.db, 1, owner)["status"]
         self.assertEqual(run("create_todo", "Read notes", 2), "error")
@@ -182,8 +183,8 @@ class WorkspaceTests(TestCase):
 
     def test_final_commit_failure_retries_without_cross_user_cleanup(self):
         from sqlalchemy.orm import sessionmaker
-        from user_service import retry_pending
-        import account_cleanup
+        from app.services.user import retry_pending
+        from app.integrations import account_cleanup
         for name in ["uploads/1", "uploads/2", "uploads/3", "memory/uid", "memory/other", "profiles"]:
             path = self.root / name
             path.mkdir(parents=True, exist_ok=True)
@@ -215,7 +216,7 @@ class WorkspaceTests(TestCase):
             self.assertTrue((self.root / name).exists())
 
     def test_cleanup_rejects_untrusted_paths(self):
-        from account_cleanup import remove_directory
+        from app.integrations.account_cleanup import remove_directory
         (self.root / "link").symlink_to(self.root, target_is_directory=True)
         for key in ["..", ".", "../outside", "link", "/tmp"]:
             with self.assertRaises(ValueError):
@@ -223,8 +224,8 @@ class WorkspaceTests(TestCase):
 
     def test_graph_greeting_and_deleted_memory_job(self):
         import asyncio
-        from agents.graph import run_graph
-        from history_service import save_turn, summarize, delete_session
+        from app.agents.graph import run_graph
+        from app.services.history import save_turn, summarize, delete_session
         providers = Mock()
         result = run_graph("hello", "uid", "JD", self.db, 1, "session", providers=providers)
 
@@ -243,10 +244,10 @@ class WorkspaceTests(TestCase):
 
     def test_vector_cleanup_targets_only_owned_collections(self):
         import sys
-        import account_cleanup
+        from app.integrations import account_cleanup
         store, memory = Mock(), Mock()
         store._collection_name.side_effect = lambda key: f"folder_{key}"
-        with patch.dict(sys.modules, {"rag.chroma_store": store, "agents.memory": memory}), \
+        with patch.dict(sys.modules, {"app.rag.chroma_store": store, "app.integrations.legacy_memory": memory}), \
                 patch.object(account_cleanup, "delete_collection") as delete:
             account_cleanup.purge_vectors("uid", [1])
             from unittest.mock import call
@@ -255,7 +256,7 @@ class WorkspaceTests(TestCase):
                 call(memory.get_chroma_memory_client(), "user_mem_uid")])
 
     def test_duplicate_scope_and_restore_conflict(self):
-        from folder_service import InvalidRestore
+        from app.services.folder import InvalidRestore
         first = self.service.upload("first.txt", BytesIO(b"same content"))
         with self.assertRaises(ServiceError) as error:
             self.service.upload("renamed.txt", BytesIO(b"same content"))
@@ -270,7 +271,7 @@ class WorkspaceTests(TestCase):
         self.assertIsNotNone(self.db.get(Resource, first.id).deleted_at)
 
     def test_cursor_and_failed_index_retry(self):
-        from index_jobs import index_resource, recover_pending
+        from app.jobs.index_jobs import index_resource, recover_pending
         from sqlalchemy.orm import sessionmaker
         factory = sessionmaker(self.engine)
         url = "/folders/1/resources/"
@@ -288,7 +289,7 @@ class WorkspaceTests(TestCase):
             self.assertEqual(self.client.post(f"{url}{first}/retry").status_code, 409)
             job.assert_called_once_with(first)
         self.service.delete(second)
-        with patch("index_jobs.index_resource") as replay:
+        with patch("app.jobs.index_jobs.index_resource") as replay:
             recover_pending(factory)
             replay.assert_called_once_with(first, factory=factory)
         index = Mock(return_value=True)
@@ -299,7 +300,7 @@ class WorkspaceTests(TestCase):
         self.assertTrue(self.db.get(Resource, first).indexed)
 
     def test_legacy_digest_pass_preserves_duplicates_and_missing_files(self):
-        from backfill_uploads import backfill
+        from scripts.backfill_uploads import backfill
         from sqlalchemy.orm import sessionmaker
         paths = [self.files.store(1, "old.txt", b"same legacy data") for _ in range(2)]
         for path in [*paths, self.root / "1/missing.txt"]:

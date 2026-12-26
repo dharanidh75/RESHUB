@@ -10,10 +10,11 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 with patch("sqlalchemy.create_engine", return_value=create_engine("sqlite://")):
-    from database import Base, Folder, Task, AuditLog, get_db, User
-    from item_service import ItemService, transaction
-    with patch.dict(sys.modules, auth=SimpleNamespace(User=User, get_current_user=lambda: SimpleNamespace(id=1))):
-        from routers import notes, tasks
+    from app.models import Base, Folder, Task, AuditLog, User
+    from app.db.session import get_db
+    from app.services.item import ItemService, transaction
+    with patch.dict(sys.modules, {"app.core.auth": SimpleNamespace(User=User, get_current_user=lambda: SimpleNamespace(id=1))}):
+        from app.routers import notes, tasks
 
 
 class ItemTests(unittest.TestCase):

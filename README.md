@@ -45,7 +45,7 @@ Unlike a generic chatbot, ResHub uses an advanced RAG (Retrieval-Augmented Gener
 - **Persistent Cross-Session Memory** — The AI builds a personalized memory profile of your workflows across all sessions.
 - **Real-Time Streaming** — LLM responses stream to the UI in real time.
 - **Task & Note Management** — Track to-dos and capture rich text notes effortlessly, or let the AI save notes for you.
-- **JWT Authentication** — Secure login, registration, and persistent user sessions.
+- **Firebase Authentication** — Secure login, registration, and persistent user sessions.
 
 ---
 
@@ -54,7 +54,7 @@ Unlike a generic chatbot, ResHub uses an advanced RAG (Retrieval-Augmented Gener
 ```
 ┌─────────────────────────────────────────────────────┐
 │                   React Frontend                    │
-│         (Vite + JSX, JWT auth, Axios)               │
+│         (Vite + JSX, Firebase, Axios)               │
 └──────────────────────┬──────────────────────────────┘
                        │ REST API
 ┌──────────────────────▼──────────────────────────────┐
@@ -90,117 +90,60 @@ Unlike a generic chatbot, ResHub uses an advanced RAG (Retrieval-Augmented Gener
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, Vite, Framer Motion, Axios |
+| Frontend | React, Vite, Framer Motion, Axios |
 | Backend | FastAPI, Python 3.11+ |
 | Database | PostgreSQL, SQLAlchemy ORM |
 | Vector Store | ChromaDB |
-| Embeddings | `all-MiniLM-L6-v2` (Sentence Transformers) |
-| LLM | Groq API (`openai/gpt-oss-20b` & `llama-3.1-8b-instant`) |
+| Embeddings | `all-MiniLM-L6-v2` (FastEmbed) |
+| LLM | Groq API (`openai/gpt-oss-20b` by default) |
 | Agent Framework | LangGraph |    
-| Auth | JWT (python-jose), bcrypt, Authlib |
-| Document Engine | PyMuPDF, python-docx, reportlab, python-pptx, openpyxl |
+| Auth | Firebase Admin SDK |
+| Document Engine | pypdf, python-docx, reportlab, python-pptx, openpyxl |
 
 ---
 
 ## Project Structure
 
-```
-ResHub/
-├── ResHub-backend/
-│   ├── main.py                  # FastAPI app entry point
-│   ├── database.py              # SQLAlchemy models & DB engine
-│   ├── auth.py                  # JWT auth utilities
-│   ├── requirements.txt
-│   ├── routers/
-│   │   ├── auth.py              # /auth endpoints
-│   │   ├── folders.py           # /folders endpoints
-│   │   ├── resources.py         # File upload & management
-│   │   ├── notes.py             # Notes CRUD
-│   │   ├── tasks.py             # Task CRUD
-│   │   ├── chat.py              # Chat endpoint (agent entry)
-│   │   ├── history.py           # Database-backed chat history
-│   │   └── document.py          # PDF/DOCX/PPT generation engine
-│   ├── agents/
-│   │   ├── graph.py             # LangGraph multi-agent graph
-│   │   ├── memory.py            # Personalization & Cross-session memory
-│   │   └── classifier.py        # Fast intent router
-│   └── rag/
-│       ├── chroma_store.py      # ChromaDB collection management
-│       └── indexer.py           # Document chunking & indexing
-│
-└── ResHub-frontend/
-    ├── src/
-    │   ├── App.jsx              # Routing & global state
-    │   ├── project_folder.jsx   # Per-folder interactive workspace
-    │   └── api.js               # Axios API client
-    ├── index.html
-    └── package.json
-```
-
----
+- `backend/main.py` exposes the FastAPI app.
+- `backend/app/routers` handles HTTP requests and delegates to services.
+- `backend/app/services` implements use cases. Repositories handle persistence.
+- `backend/app/models.py`, `db`, `schemas` and `views` define ORM models, sessions, validation and rendering.
+- `backend/app/core` holds configuration, authentication, startup and errors.
+- `backend/app/agents`, `rag`, `jobs` and `integrations` handle AI workflows, indexing and external systems.
+- `backend/migrations`, `scripts` and `tests` contain Alembic revisions, maintenance commands and checks.
+- `frontend/` contains the React app and its npm lockfile.
 
 ## Getting Started
 
 ### Prerequisites
 
-Make sure you have the following installed:
-
-- **Python 3.11+**
-- **Node.js 18+** and **npm**
-- **PostgreSQL** (local or hosted, e.g. Supabase)
-- A **Groq API key** — get one free at [console.groq.com](https://console.groq.com)
-
----
+Use Python 3.12, libmagic (libmagic1 on Debian), PostgreSQL with SSL, Node.js and npm.
 
 ### Backend Setup
 
-**1. Clone the repository**
+From the repository root, run the following in a POSIX shell.
 
 ```bash
-git clone https://github.com/dharanidh75/RESHUB.git
-cd reshub/backend
-```
-
-**2. Create and activate a virtual environment**
-
-```bash
-uv venv .venv
+cd backend
+python -m venv .venv
 source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-**3. Install dependencies**
+Set `DATABASE_URL`, `GROQ_API_KEY` and `FIREBASE_SERVICE_ACCOUNT_PATH` in a private backend `.env`. Keep credentials outside Git. Preserve existing storage paths on upgrades.
+
+Only for an empty database, initialize the tables first.
 
 ```bash
-uv pip install -r requirements.txt
+python -c "from app.db.session import create_tables; create_tables()"
 ```
 
-**4. Configure environment variables**
-
-Create a `.env` file in the `backend/` folder:
-
-```env
-DATABASE_URL=postgresql+psycopg2://postgres.your_project_ref:password@aws-0-region.pooler.supabase.com:6543/postgres
-SECRET_KEY=your_super_secret_jwt_key
-GROQ_API_KEY=your_groq_api_key
-```
-
-**5. Initialize the database**
+For existing deployments, back up the database and follow [migration instructions](backend/migrations/README.md) before upgrading.
 
 ```bash
-python -c "from database import Base, engine; Base.metadata.create_all(bind=engine)"
+python -m alembic upgrade head
+python -m uvicorn main:app --reload --port 8000
 ```
-
-**6. Start the backend server**
-
-```bash
-./start.sh
-# or manually via: uvicorn main:app --reload --port 8000
-```
-
-The API will be available at `http://localhost:8000`.  
-Interactive docs: `http://localhost:8000/docs`
-
----
 
 ### Frontend Setup
 
@@ -213,7 +156,7 @@ cd ../frontend
 **2. Install dependencies**
 
 ```bash
-npm install
+npm ci
 ```
 
 **3. Configure the API base URL**
@@ -247,7 +190,7 @@ When you send a message to the chat, the backend evaluates it through a **LangGr
 ### RAG Pipeline
 
 When you upload a document:
-1. Parsed natively (PyMuPDF, python-docx, etc.).
+1. Parsed natively (pypdf, python-docx, etc.).
 2. Split into overlapping contextual chunks.
 3. Embedded using `all-MiniLM-L6-v2`.
 4. Stored in a strict **per-folder ChromaDB collection**.
@@ -262,23 +205,7 @@ Behind the scenes, ResHub maintains a continuous `soul.txt` memory profile of yo
 
 ## API Reference
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/auth/register` | Register a new user |
-| `POST` | `/auth/login` | Login, get JWT token |
-| `GET` | `/folders` | List all folders |
-| `POST` | `/folders` | Create a folder |
-| `POST` | `/folders/{id}/generate-document/`| Generate PDF/DOCX/PPT/XLSX summary |
-| `POST` | `/folders/{id}/resources` | Upload a file to a folder |
-| `GET` | `/notes` | Get notes |
-| `POST` | `/notes` | Create a note |
-| `GET` | `/tasks` | Get tasks |
-| `POST` | `/chat` | Send a message to the agent |
-| `GET` | `/history` | Get database-backed chat history |
-
-Full interactive docs available at `/docs` when the backend is running.
-
----
+Run the API and open [Swagger UI](http://localhost:8000/docs) for the current routes and schemas. Use a Firebase ID token for authenticated requests.
 
 ## Roadmap
 

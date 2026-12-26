@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 # Avoid opening a production connection during model import.
 with patch("sqlalchemy.create_engine", return_value=create_engine("sqlite://")):
-    from database import Base, ChatHistory, Folder, Note, Resource, Task
-    from folder_repository import find_folder, folder_stats
+    from app.models import Base, ChatHistory, Folder, Note, Resource, Task
+    from app.repositories.folder import find_folder, folder_stats
 
 
 class FolderTests(unittest.TestCase):

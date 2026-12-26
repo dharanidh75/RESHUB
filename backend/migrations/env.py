@@ -2,7 +2,7 @@
 from alembic import context
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
-from settings import DATABASE_URL
+from app.core.settings import DATABASE_URL
 
 if not DATABASE_URL:
     raise RuntimeError("Set DATABASE_URL before running migrations")

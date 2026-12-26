@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from index_jobs import enqueue_restore, index_resource
+from app.jobs.index_jobs import enqueue_restore, index_resource
 
 
 class IndexTests(unittest.TestCase):
@@ -14,8 +14,7 @@ class IndexTests(unittest.TestCase):
         db, tasks = Mock(), Mock()
         rows = [SimpleNamespace(id=i, indexed=True) for i in (1, 2)]
         db.query.return_value.filter_by.return_value.all.return_value = rows
-        with patch.dict(sys.modules, database=Mock()):
-            enqueue_restore(db, tasks, SimpleNamespace(id=5), "folder")
+        enqueue_restore(db, tasks, SimpleNamespace(id=5), "folder")
         self.assertEqual(tasks.add_task.call_count, 2)
         for row in rows:
             self.assertFalse(row.indexed)
@@ -24,15 +23,14 @@ class IndexTests(unittest.TestCase):
     def test_single_restore(self):
         tasks = Mock()
         row = SimpleNamespace(id=12, indexed=True)
-        with patch.dict(sys.modules, database=Mock()):
-            enqueue_restore(None, tasks, row, "resource")
+        enqueue_restore(None, tasks, row, "resource")
         self.assertFalse(row.indexed)
         tasks.add_task.assert_called_once_with(index_resource, 12)
 
     def test_empty_and_repeat(self):
         store = Mock()
-        with patch.dict(sys.modules, {"rag.chroma_store": store}):
-            index = runpy.run_path(str(Path(__file__).resolve().parents[1] / "rag/indexer.py"))["index_file"]
+        with patch.dict(sys.modules, {"app.rag.chroma_store": store}):
+            index = runpy.run_path(str(Path(__file__).resolve().parents[1] / "app/rag/indexer.py"))["index_file"]
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "sample.txt"
             path.write_text(" ")
@@ -48,7 +46,7 @@ class IndexTests(unittest.TestCase):
 
     def test_partial_vector_write_is_cleaned_by_resource(self):
         with patch.dict(sys.modules, chromadb=Mock()):
-            store = runpy.run_path(str(Path(__file__).resolve().parents[1] / "rag/chroma_store.py"))
+            store = runpy.run_path(str(Path(__file__).resolve().parents[1] / "app/rag/chroma_store.py"))
         collection = Mock()
         collection.upsert.side_effect = [None, RuntimeError]
         with patch.dict(store["add_documents"].__globals__, get_collection=lambda _: collection):

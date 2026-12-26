@@ -3,7 +3,7 @@ import ast
 from pathlib import Path
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1] / "app"
 
 
 class Boundaries(unittest.TestCase):
@@ -17,10 +17,12 @@ class Boundaries(unittest.TestCase):
                                          f"{path.name}:{node.lineno}")
 
     def test_http_independent_services(self):
-        for path in [*ROOT.glob("*_service.py"), *ROOT.glob("*_repository.py")]:
+        paths = [*ROOT.glob("services/*.py"), *ROOT.glob("repositories/*.py")]
+        self.assertTrue(any(path.stem != "__init__" for path in paths))
+        for path in paths:
             for node in ast.walk(ast.parse(path.read_text(encoding="utf8"))):
                 if isinstance(node, ast.ImportFrom):
-                    self.assertNotIn((node.module or "").split(".")[0], {"routers","fastapi","starlette"},
+                    self.assertNotIn((node.module or "").removeprefix("app.").split(".")[0], {"routers","fastapi","starlette"},
                                      f"{path.name}:{node.lineno}")
 
     def test_agent_and_document_boundaries(self):
@@ -29,6 +31,6 @@ class Boundaries(unittest.TestCase):
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
                     names = [node.module or ""] if isinstance(node, ast.ImportFrom) else [a.name for a in node.names]
                     for name in names:
-                        self.assertFalse(name.endswith("_repository") or name.split(".")[0] in
+                        self.assertFalse(name.startswith("app.repositories") or name.split(".")[0] in
                                          {"chromadb", "groq", "duckduckgo_search", "sqlalchemy"} or
-                                         name == "rag.chroma_store", f"{file}:{node.lineno}")
+                                         name == "app.rag.chroma_store", f"{file}:{node.lineno}")

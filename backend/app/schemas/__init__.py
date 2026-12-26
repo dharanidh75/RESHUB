@@ -1,0 +1,1 @@
+"""ResHub schemas package."""

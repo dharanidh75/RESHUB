@@ -13,13 +13,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from rag.grounding import Passage, answer_question, render, NO_EVIDENCE
-from rag.retrieval import retrieve_passages
+from app.rag.grounding import Passage, answer_question, render, NO_EVIDENCE
+from app.rag.retrieval import retrieve_passages
 
 with patch("sqlalchemy.create_engine", return_value=create_engine("sqlite://")):
-    from database import Base, ChatHistory, Folder, Resource, User
-    from chat_service import events
-    from agents.graph import run_graph
+    from app.models import Base, ChatHistory, Folder, Resource, User
+    from app.services.chat import events
+    from app.agents.graph import run_graph
 
 
 def response(content):
@@ -126,8 +126,8 @@ class QualityTests(TestCase):
         self.assertEqual(result[0].key, "a")
 
     def test_chunk_progress(self):
-        with patch.dict(sys.modules, {"rag.chroma_store": Mock()}):
-            chunks = runpy.run_path(str(Path(__file__).resolve().parents[1] / "rag/indexer.py"))["_chunk_text"]
+        with patch.dict(sys.modules, {"app.rag.chroma_store": Mock()}):
+            chunks = runpy.run_path(str(Path(__file__).resolve().parents[1] / "app/rag/indexer.py"))["_chunk_text"]
         with self.assertRaises(ValueError):
             chunks("text", 2, 2)
         pieces = chunks("A"*60 + "\n\n" + "B"*85, 100, 10)

@@ -28,7 +28,7 @@ jobs:
       - name: Reject tracked runtime data
         working-directory: .
         run: |
-          git ls-files -z | python backend/check_tracked.py
+          git ls-files -z | python backend/scripts/check_tracked.py
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -40,7 +40,7 @@ jobs:
       - run: ruff check --select F,E9 .
       - run: python -m unittest discover -s tests
       - run: PYTHONPATH=. python tests/test_rag_quality.py
-      - run: python check_postgres.py
+      - run: python -m scripts.check_postgres
 
   frontend:
     runs-on: ubuntu-latest
@@ -85,4 +85,4 @@ jobs:
           path: /tmp/reshub-models
           key: fastembed-minilm-v1-${{ hashFiles('backend/requirements.txt') }}
       - run: python -m pip install -r requirements.txt
-      - run: python check_embeddings.py
+      - run: python -m scripts.check_embeddings

@@ -12,11 +12,11 @@ from firebase_admin import auth
 from groq import Groq
 
 with patch("sqlalchemy.create_engine", return_value=create_engine("sqlite://")):
-    from database import Base, User, Folder, Task, Note
-    from agents.graph import run_graph
-    from action_service import create_batch
-    from account_cleanup import delete_identity, delete_collection
-    from rag.retrieval import retrieve_passages
+    from app.models import Base, User, Folder, Task, Note
+    from app.agents.graph import run_graph
+    from app.services.action import create_batch
+    from app.integrations.account_cleanup import delete_identity, delete_collection
+    from app.rag.retrieval import retrieve_passages
 
 
 class IntegrationTests(TestCase):
@@ -79,7 +79,7 @@ class IntegrationTests(TestCase):
     def test_chroma_fastembed_array_contract(self):
         import chromadb
         import numpy as np
-        from rag import chroma_store as store
+        from app.rag import chroma_store as store
         client = chromadb.EphemeralClient(settings=chromadb.Settings(anonymized_telemetry=False))
         folder_id = uuid4().int
         self.addCleanup(delete_collection, client, f"folder_{folder_id}")

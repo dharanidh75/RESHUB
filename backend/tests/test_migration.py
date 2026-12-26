@@ -34,7 +34,7 @@ class MigrationTests(TestCase):
         from sqlalchemy import create_engine
         from unittest.mock import patch
         with patch("sqlalchemy.create_engine", return_value=create_engine("sqlite://")):
-            from database import Base
+            from app.models import Base
         with TemporaryDirectory() as root:
             url = f"sqlite:///{Path(root) / 'storage.db'}"
             engine = create_engine(url)

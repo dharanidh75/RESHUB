@@ -5,7 +5,7 @@ from types import SimpleNamespace as Obj
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from rag.retrieval import retrieve
+from app.rag.retrieval import retrieve
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class RoutingTests(TestCase):
     def setUp(self):
         self.client = Mock()
-        from agents.classifier import classify_and_route
+        from app.agents.classifier import classify_and_route
         self.route = lambda state: classify_and_route({**state, "providers": self.client})
 
     def classify(self, content="", calls=()):
@@ -60,9 +60,9 @@ class RetrievalTests(TestCase):
     def test_pages(self):
         store = Mock()
         pages = [Obj(extract_text=lambda: ""), Obj(extract_text=lambda: "Second page")]
-        with patch.dict(sys.modules, {"rag.chroma_store": store,
+        with patch.dict(sys.modules, {"app.rag.chroma_store": store,
                                       "pypdf": Obj(PdfReader=lambda _: Obj(pages=pages))}):
-            index = runpy.run_path(str(ROOT / "rag/indexer.py"))["index_file"]
+            index = runpy.run_path(str(ROOT / "app/rag/indexer.py"))["index_file"]
             index("paper.pdf", 4, 6)
             self.assertEqual(store.add_documents.call_args.args[2][0]["page"], 2)
 

@@ -1,0 +1,1 @@
+"""ResHub app package."""

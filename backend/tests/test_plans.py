@@ -14,12 +14,12 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 with patch("sqlalchemy.create_engine", return_value=create_engine("sqlite://")):
-    from database import Base, User, Task, Folder, AgentPlan, Note
-    from plan_service import PlanService
-    from plan_schemas import Advance, Plan, Proposal
-    from api_errors import register_errors
-    from errors import ServiceError
-    from routers import plans
+    from app.models import Base, User, Task, Folder, AgentPlan, Note
+    from app.services.plan import PlanService
+    from app.schemas.plan import Advance, Plan, Proposal
+    from app.core.api_errors import register_errors
+    from app.core.errors import ServiceError
+    from app.routers import plans
 
 
 def reply(steps):
@@ -76,7 +76,7 @@ class PlanTests(TestCase):
         key = self.service.propose(self.body)["id"]
         self.service.advance(key, Advance(step=0, confirm=True))
         self.service.advance(key, Advance(step=1))
-        with patch("plan_repository.add_tasks") as insert:
+        with patch("app.repositories.plan.add_tasks") as insert:
             def fail(db, target, items):
                 db.add(Task(folder_id=target, text=items[0]))
                 db.flush()

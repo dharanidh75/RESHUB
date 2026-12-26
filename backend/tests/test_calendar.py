@@ -14,15 +14,15 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 with patch("sqlalchemy.create_engine", return_value=create_engine("sqlite://")):
-    from database import Base, User, Folder, Task, TaskSlot
-    from calendar_schemas import Booking, Window
-    from calendar_service import CalendarService, allocate
-    from api_errors import register_errors
-    from errors import ServiceError
-    from routers import calendar_router
-    from item_service import ItemService
-    from plan_service import PlanService
-    from plan_schemas import Advance, Proposal
+    from app.models import Base, User, Folder, Task, TaskSlot
+    from app.schemas.calendar import Booking, Window
+    from app.services.calendar import CalendarService, allocate
+    from app.core.api_errors import register_errors
+    from app.core.errors import ServiceError
+    from app.routers import calendar_router
+    from app.services.item import ItemService
+    from app.services.plan import PlanService
+    from app.schemas.plan import Advance, Proposal
 
 
 class CalendarTests(TestCase):

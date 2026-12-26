@@ -26,7 +26,7 @@ Downgrading cannot restore deleted accounts or files.
 
 Back up the database and uploads, stop workers and run `python -m alembic upgrade head`
 from backend. Ensure UPLOADS_DIR resolves to the existing storage root. Run
-`python -m backfill_uploads` before restarting to fingerprint older active files.
+`python -m scripts.backfill_uploads` before restarting to fingerprint older active files.
 It reports counts only. Missing files and pre-existing duplicates keep their rows
 and paths. Resolve unavailable storage mounts before rerunning. The pass is repeatable.
 

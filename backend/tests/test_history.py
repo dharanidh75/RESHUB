@@ -5,8 +5,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 with patch("sqlalchemy.create_engine", return_value=create_engine("sqlite://")):
-    from database import Base, ChatHistory, Feedback, User
-    from history_service import sessions, save_turn, delete_session, summarize, memory, change, context_messages
+    from app.models import Base, ChatHistory, Feedback, User
+    from app.services.history import sessions, save_turn, delete_session, summarize, memory, change, context_messages
 
 
 class HistoryTests(TestCase):
@@ -62,7 +62,8 @@ class HistoryTests(TestCase):
         from sqlalchemy.pool import StaticPool
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from database import User, get_db
+        from app.models import User
+        from app.db.session import get_db
 
         async def tokens():
             yield "hel"
@@ -71,13 +72,13 @@ class HistoryTests(TestCase):
         distill = self.provider()
         user = SimpleNamespace(id=1, unique_id="u", username="test")
         mocks = {
-            "auth": SimpleNamespace(User=User, get_current_user=lambda: user),
-            "rag.chroma_store": SimpleNamespace(query_documents=Mock()),
-            "agents.graph": SimpleNamespace(run_graph=lambda **kw: dict(
+            "app.core.auth": SimpleNamespace(User=User, get_current_user=lambda: user),
+            "app.rag.chroma_store": SimpleNamespace(query_documents=Mock()),
+            "app.agents.graph": SimpleNamespace(run_graph=lambda **kw: dict(
                 intent="rag", stream=tokens(), distill=distill)),
         }
         with patch.dict(sys.modules, mocks):
-            from routers.chat import router
+            from app.routers.chat import router
 
         engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
         self.addCleanup(engine.dispose)
@@ -188,9 +189,10 @@ class HistoryTests(TestCase):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         from sqlalchemy.pool import StaticPool
-        from database import get_db, Folder
-        from routers import history
-        from api_errors import register_errors
+        from app.models import Folder
+        from app.db.session import get_db
+        from app.routers import history
+        from app.core.api_errors import register_errors
         engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
         self.addCleanup(engine.dispose)
         Base.metadata.create_all(engine)

@@ -1,18 +1,18 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from account_cleanup import delete_identity
-from database import SessionLocal
-from user_service import retry_pending
-from index_jobs import recover_pending
+from app.integrations.account_cleanup import delete_identity
+from app.db.session import SessionLocal
+from app.services.user import retry_pending
+from app.jobs.index_jobs import recover_pending
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from starlette.concurrency import run_in_threadpool
+from fastapi.concurrency import run_in_threadpool
 
-from api_errors import register_errors
-from bootstrap import initialize
-from routers import calendar_router, plans, auth_router, folders, resources, notes, tasks, chat, history, document, drive_router
-from settings import ORIGINS
+from app.core.api_errors import register_errors
+from app.core.bootstrap import initialize
+from app.routers import calendar_router, plans, auth_router, folders, resources, notes, tasks, chat, history, document, drive_router
+from app.core.settings import ORIGINS
 
 
 async def maintenance_loop(stop: asyncio.Event, job, *args):
