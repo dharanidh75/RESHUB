@@ -2,6 +2,7 @@
 from pathlib import Path
 import logging
 import os
+from app.db.health import ping
 
 logger = logging.getLogger(__name__)
 
@@ -13,8 +14,7 @@ class Readiness:
     def ready(self) -> bool:
         stage = "database"
         try:
-            with self.engine.connect() as connection:
-                connection.exec_driver_sql("SELECT 1")
+            ping(self.engine)
             stage = "vectors"
             self.client().heartbeat()
             stage = "storage"

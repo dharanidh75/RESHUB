@@ -1,226 +1,151 @@
-# ResHub — AI-Powered Research Workspace
+# ResHub
 
-> **ResHub** is an elite, agent-driven research workspace where you can organize projects into folders, upload reference documents, manage tasks and notes, and chat with a highly capable AI that deeply understands your content — powered by a multi-agent RAG pipeline and persistent memory.
+[![ResHub checks](https://github.com/dharanidh75/RESHUB/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/dharanidh75/RESHUB/actions/workflows/ci.yml?query=branch%3Adev)
 
----
+ResHub helps students turn research papers into cited answers, project notes, scheduled tasks and reports.
 
-## Table of Contents
+A student comparing three papers often has to reopen each PDF to check a claim, copy the evidence into notes and rebuild the same context for a presentation. ResHub keeps those steps in one project folder. The student can check a citation against the source before using it in a report.
 
-- [What is ResHub?](#what-is-reshub)
-- [Key Features](#key-features)
-- [Architecture Overview](#architecture-overview)
-- [Tech Stack](#tech-stack)
-- [Project Structure](#project-structure)
-- [Getting Started](#getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Backend Setup](#backend-setup)
-  - [Frontend Setup](#frontend-setup)
-  - [Environment Variables](#environment-variables)
-- [How It Works](#how-it-works)
-  - [Multi-Agent System](#multi-agent-system)
-  - [RAG Pipeline](#rag-pipeline)
-  - [Cross-Session Memory](#cross-session-memory)
-- [API Reference](#api-reference)
-- [Roadmap](#roadmap)
-- [Contributing](#contributing)
-- [License](#license)
+[Try a workflow](#try-a-workflow) · [Local setup](#local-setup) · [Architecture](#architecture) · [Checks](#checks) · [Release guide](#release-guide)
 
----
+## Try a workflow
 
-## What is ResHub?
+1. Sign in, create a folder named **Literature review** and upload two papers you have permission to use. PDF, DOCX, TXT, Markdown and CSV are supported.
+2. Wait for both resources to show **Indexed**. Ask **Compare the methods and limitations in both papers. Cite the evidence for each difference.**
+3. Check the cited passages against the originals. If evidence is missing, check extraction and indexing before relying on the answer.
+4. Copy the useful findings to Notes. Create a task to verify a result, schedule it in Calendar and reopen the folder to check saved work.
+5. Generate a report or presentation from the project. Review the output before sharing. Export formats include DOCX, PDF, PPTX and XLSX.
 
-ResHub turns scattered research files into interactive, intelligent workspaces. You create a **project folder**, upload your reference documents (PDFs, Word files, text files), and immediately begin interacting with them. 
+## Local setup
 
-Unlike a generic chatbot, ResHub uses an advanced RAG (Retrieval-Augmented Generation) pipeline. Ask it "What does the methodology section say?" and it retrieves the exact answer strictly from your documents, avoiding hallucinations. Furthermore, it features a native **Document Generation Engine**, capable of synthesizing your resources and notes into highly professional PDF, DOCX, PPT, and Spreadsheet exports with a single click.
+Use Python 3.12, Node.js 22, PostgreSQL with TLS, Firebase Authentication, a Groq API key and libmagic. On Debian or Ubuntu install libmagic1 and libgomp1. Use a separate development database.
 
----
+### API
 
-## Key Features
-
-- **Isolated Project Workspaces** — Organize research into distinct folders, each with its own vector database.
-- **Document Upload & Auto-Indexing** — Upload PDF, DOCX, or TXT files. They are automatically chunked and indexed.
-- **Strict RAG Chatbot** — Get answers grounded in your actual documents.
-- **Global AI Assistant** — Manage folders, tasks, and notes via natural language.
-- **Document Generation Engine** — Instantly export AI-synthesized summaries to PDF, DOCX, PowerPoint (PPT), and Excel (Spreadsheets).
-- **Persistent Cross-Session Memory** — The AI builds a personalized memory profile of your workflows across all sessions.
-- **Real-Time Streaming** — LLM responses stream to the UI in real time.
-- **Task & Note Management** — Track to-dos and capture rich text notes effortlessly, or let the AI save notes for you.
-- **Firebase Authentication** — Secure login, registration, and persistent user sessions.
-
----
-
-## Architecture Overview
-
-```
-┌─────────────────────────────────────────────────────┐
-│                   React Frontend                    │
-│         (Vite + JSX, Firebase, Axios)               │
-└──────────────────────┬──────────────────────────────┘
-                       │ REST API
-┌──────────────────────▼──────────────────────────────┐
-│              FastAPI Backend                        │
-│   /auth  /folders  /tasks  /notes  /chat  /history  │
-└──────┬───────────────────────────┬──────────────────┘
-       │                           │
-┌──────▼──────┐           ┌────────▼────────┐
-│ PostgreSQL  │           │  LangGraph      │
-│ (SQLAlchemy)│           │  Agent System   │
-│             │           │                 │
-│ Users       │           │ Intent Router   │
-│ Folders     │           │  ├─ folder_agent│
-│ Resources   │           │  ├─ task_agent  │
-│ Notes       │           │  ├─ notes_agent │
-│ Tasks       │           │  ├─ resource_agent
-│ ChatHistory │           │  └─ rag_agent   │
-└─────────────┘           └────────┬────────┘
-                                   │
-                          ┌────────▼────────┐
-                          │   ChromaDB      │
-                          │ (Per-folder     │
-                          │  vector store)  │
-                          │                 │
-                          │ Embeddings:     │
-                          │ all-MiniLM-L6   │
-                          └─────────────────┘
-```
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Frontend | React, Vite, Framer Motion, Axios |
-| Backend | FastAPI, Python 3.11+ |
-| Database | PostgreSQL, SQLAlchemy ORM |
-| Vector Store | ChromaDB |
-| Embeddings | `all-MiniLM-L6-v2` (FastEmbed) |
-| LLM | Groq API (`openai/gpt-oss-20b` by default) |
-| Agent Framework | LangGraph |    
-| Auth | Firebase Admin SDK |
-| Document Engine | pypdf, python-docx, reportlab, python-pptx, openpyxl |
-
----
-
-## Project Structure
-
-- `backend/main.py` exposes the FastAPI app.
-- `backend/app/routers` handles HTTP requests and delegates to services.
-- `backend/app/services` implements use cases. Repositories handle persistence.
-- `backend/app/models.py`, `db`, `schemas` and `views` define ORM models, sessions, validation and rendering.
-- `backend/app/core` holds configuration, authentication, startup and errors.
-- `backend/app/agents`, `rag`, `jobs` and `integrations` handle AI workflows, indexing and external systems.
-- `backend/migrations`, `scripts` and `tests` contain Alembic revisions, maintenance commands and checks.
-- `frontend/` contains the React app and its npm lockfile.
-
-## Getting Started
-
-### Prerequisites
-
-Use Python 3.12, libmagic (libmagic1 on Debian), PostgreSQL with SSL, Node.js and npm.
-
-### Backend Setup
-
-From the repository root, run the following in a POSIX shell.
+From the repository root, using Bash and a fresh checkout, run
 
 ```bash
 cd backend
-python -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+cp -n .env.example .env
 ```
 
-Set `DATABASE_URL`, `GROQ_API_KEY` and `FIREBASE_SERVICE_ACCOUNT_PATH` in a private backend `.env`. Keep credentials outside Git. Preserve existing storage paths on upgrades.
-
-Only for an empty database, initialize the tables first.
+Fill in the ignored backend environment file before continuing. Use a PostgreSQL URL, an exact browser origin and the Groq API key. Set FIREBASE_SERVICE_ACCOUNT_B64 to the base64-encoded service account JSON or use FIREBASE_SERVICE_ACCOUNT_PATH outside the repository. Base64 is reversible. Keep both forms private.
 
 ```bash
-python -c "from app.db.session import create_tables; create_tables()"
+python -m scripts.prepare_db
+python -m alembic current
+python -m uvicorn main:app --reload
 ```
 
-For existing deployments, back up the database and follow [migration instructions](backend/migrations/README.md) before upgrading.
+The preparation command creates the model tables on an empty database and applies Alembic migrations. Back up existing databases first. Check [liveness](http://localhost:8000/ping), [readiness](http://localhost:8000/ready) and [interactive API documentation](http://localhost:8000/docs).
+
+### Web app
+
+In a second terminal from the repository root, run
 
 ```bash
-python -m alembic upgrade head
-python -m uvicorn main:app --reload --port 8000
-```
-
-### Frontend Setup
-
-**1. Navigate to the frontend directory**
-
-```bash
-cd ../frontend
-```
-
-**2. Install dependencies**
-
-```bash
+cd frontend
+cp -n .env.example .env
 npm ci
 ```
 
-**3. Configure the API base URL**
+Set VITE_API_URL to http://localhost:8000 and fill the six VITE_FIREBASE_* values from the same Firebase project's web configuration. Enable the sign-in provider and authorize localhost in Firebase. Run `npm run dev` and open http://localhost:5173. Everything prefixed with VITE_ is public in the built app.
 
-In `src/api.js`, confirm the base URL matches your backend:
+## Architecture
 
-```javascript
-const API_BASE = "http://localhost:8000";
+```mermaid
+flowchart LR
+    UI[React workspace] --> API[FastAPI routers]
+    API --> Auth[Firebase identity]
+    API --> S[Services]
+    S --> R[Repositories]
+    R --> DB[(PostgreSQL)]
+    S --> A[LangGraph]
+    A --> V[(Chroma and FastEmbed)]
+    A --> L[Groq]
+    S --> F[File storage and renderers]
 ```
 
-**4. Start the development server**
+The [backend](backend/app) separates HTTP routing, schemas, business logic, data access, integrations and document rendering. [React](frontend/src) displays the workspace and reads streamed chat events. PostgreSQL stores ownership and workflow state. Chroma stores searchable passages. The API runs recovery jobs for indexing and account cleanup.
+
+### Core data relationships
+
+```mermaid
+erDiagram
+    USERS ||--o{ FOLDERS : owns
+    FOLDERS ||--o{ RESOURCES : contains
+    FOLDERS ||--o{ NOTES : contains
+    FOLDERS ||--o{ TASKS : contains
+    TASKS ||--o| TASK_SLOTS : schedules
+    USERS ||--o{ CONVERSATIONS : starts
+    FOLDERS o|--o{ CONVERSATIONS : scopes
+    USERS ||--o{ AGENT_PLANS : proposes
+```
+
+See [SQLAlchemy models](backend/app/models.py) and [schema revisions](backend/migrations/versions) for the full schema.
+
+### Folder chat API
+
+```mermaid
+sequenceDiagram
+    participant UI as Browser
+    participant API as FastAPI
+    participant Agent as Agent
+    participant DB as PostgreSQL
+    UI->>API: POST /folders/{id}/chat/ with Firebase ID token
+    API->>DB: Check folder ownership after token verification
+    DB-->>API: Authorized folder
+    API->>Agent: Process message in folder scope
+    Agent-->>API: Answer stream and source references
+    API-->>UI: Server-sent delta events
+    API->>DB: Persist successful turn
+    API-->>UI: Metadata with session_id and saved status
+```
+
+Send a JSON body such as `{"message":"Compare both papers"}`. Reuse the returned session ID for follow-ups. HTTP 200 opens the stream. Check the final metadata for persistence. For manual task retries, reuse the same UUID in the Idempotency-Key header with the same request body.
+
+## Checks
+
+[GitHub Actions](.github/workflows/ci.yml) runs backend tests with an 80% coverage floor, PostgreSQL migration and concurrency checks, frontend tests, lint, build, embedding checks on pushes, and container smoke tests. The browser fixture simulates Firebase and uses disposable data.
+
+| Reproducible check | Recorded result on [M9](https://github.com/dharanidh75/RESHUB/commit/154cb16f1872e9407cedd64c3f4eb6d10dec9555) |
+|---|---|
+| Backend suite | 105 passed, 91.29% coverage |
+| Eight concurrent submissions with one request key | One task |
+| Five simulated users reading five local SQLite routes | 3,015 requests, zero failures, aggregate p95 of 7 ms |
+| Eight fixed [retrieval examples](backend/tests/test_rag_quality.py) | Top-three hit rate of 75% for supplied semantic rankings and 100% after hybrid retrieval |
+
+These figures describe test fixtures. Live provider quality and production latency depend on the documents, network and host.
+
+## Release guide
+
+Use a single API process with persistent storage, a managed PostgreSQL database and an HTTPS reverse proxy. The [Compose configuration](docker-compose.yml) binds ports 80 and 8000 to loopback. Route the web and API origins separately, disable buffering for chat streams and allow multipart uploads above the 10 MiB file limit.
+
+**Existing installations** — Before recreating an old container, stop writes and copy its /data directory, any /app/users and /app/chroma_memory_db state, and the legacy uploads and chroma_data volumes to protected storage. Inspect the actual paths configured in the old environment. The new workspace volume does not import those files automatically. Restore to the matching paths below and verify ownership as appuser before starting. Preserve absolute paths used by existing resource records.
+
+1. Use a verified dev commit. Keep backend secrets in backend/.env. Set RESHUB_ENV=production, exact HTTPS CORS_ORIGINS, DATABASE_URL, FIREBASE_SERVICE_ACCOUNT_B64 and GROQ_API_KEY. Use the public HTTPS API URL and Firebase web values in a separate root .env for Compose build arguments.
+2. Keep the same Compose project name across releases. The workspace volume holds /data/uploads including profiles, /data/chroma, /data/users, /data/memory and the model cache. If using Chroma Cloud, configure CHROMA_API_KEY, CHROMA_TENANT and CHROMA_DATABASE and back up that service separately.
+3. After a verified backup, run the following from the repository root.
 
 ```bash
-npm run dev
+docker compose build
+docker compose stop backend
+docker compose run --rm backend python -m scripts.prepare_db
+docker compose up -d --wait --wait-timeout 180
+curl -fsS http://127.0.0.1:8000/ready
+curl -fsS http://127.0.0.1/health
 ```
 
-The app will be available at `http://localhost:5173`.
+Monitor /ping for process health and /ready for database, vector store and storage availability. Alert on repeated 503 responses, readiness_failed, maintenance_failed and chat_persistence_failed. Check Firebase sign-in, upload, retrieval and export with a test account before onboarding users. Keep credentials, chat content and query strings out of logs.
 
----
+### Backup and rollback
 
-## How It Works
+Pause writes and stop the API. With a secure PostgreSQL service configuration, run `pg_dump -Fc -f reshub.dump` against the selected database and snapshot the workspace volume at the same point. Store encrypted copies outside the checkout. Restore with `pg_restore --exit-on-error -d reshub_restore reshub.dump` into a fresh database and attach a cloned volume to an isolated instance. Verify the revision, row counts, file downloads and a cited answer before relying on the backup. Keep recovery workers isolated from live external accounts.
 
-### Multi-Agent System
-
-When you send a message to the chat, the backend evaluates it through a **LangGraph agent graph**:
-
-1. **Intent Classifier:** Fast keyword matching resolves common actions (e.g., "create folder", "add task") instantly. If ambiguous, the LLM classifies the intent.
-2. **Workspace Agents:** Specialized agents route database operations (`folder_agent`, `task_agent`, `notes_agent`, `resource_agent`).
-3. **Document Engine:** If generating summaries, the `document_agent` orchestrates synthesis across your RAG chunks and triggers the PDF/DOCX pipeline.
-
-### RAG Pipeline
-
-When you upload a document:
-1. Parsed natively (pypdf, python-docx, etc.).
-2. Split into overlapping contextual chunks.
-3. Embedded using `all-MiniLM-L6-v2`.
-4. Stored in a strict **per-folder ChromaDB collection**.
-
-When you ask a question, the query is embedded, relevant chunks are retrieved, and the LLM synthesizes an answer directly grounded in those chunks—falling back to global knowledge only when necessary.
-
-### Cross-Session Memory
-
-Behind the scenes, ResHub maintains a continuous `soul.txt` memory profile of your conversational behavior, project interests, and preferences. When you start a new chat, the system pulls your personalized profile so it never treats you like a stranger, enabling true cross-session continuity.
-
----
-
-## API Reference
-
-Run the API and open [Swagger UI](http://localhost:8000/docs) for the current routes and schemas. Use a Firebase ID token for authenticated requests.
-
-## Roadmap
-
-- [x] Streaming LLM responses (real-time token output)
-- [x] Global chat history persistence and Session routing
-- [x] Document Engine (Export summaries to PDF, DOCX, PPT, Spreadsheet)
-- [x] Cross-session persistent AI memory profile
-- [x] Export chat answers as notes
-- [x] Dark mode / UI Polish
-- [ ] Async document indexing (background task queue)
-- [ ] Multi-user workspace / team folders
-- [ ] Web URL indexing (scrape + RAG)
-- [ ] Docker Compose setup for one-command deployment
-
----
+For rollback, stop writes, retain the failed release for diagnosis and use the previous verified images with a compatible schema. If incompatible, restore the matching database and volume together after reconciling newer writes. Never remove production volumes during rollback.
 
 ## Contributing
 

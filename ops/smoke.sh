@@ -4,6 +4,7 @@ set -eu
 test "${GITHUB_ACTIONS:-}" = true
 test ! -e backend/.env
 export COMPOSE_PROJECT_NAME="smoke${GITHUB_RUN_ID}"
+export RESHUB_ENV=development
 export VITE_API_URL=http://localhost:8000 VITE_FIREBASE_API_KEY=fixture
 export VITE_FIREBASE_AUTH_DOMAIN=example.invalid VITE_FIREBASE_PROJECT_ID=fixture
 export VITE_FIREBASE_STORAGE_BUCKET=fixture VITE_FIREBASE_MESSAGING_SENDER_ID=123 VITE_FIREBASE_APP_ID=fixture

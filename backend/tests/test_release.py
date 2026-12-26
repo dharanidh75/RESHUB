@@ -44,3 +44,10 @@ class ReleaseTests(TestCase):
                                ("GROQ_KEY", None), ("ORIGINS", ["https://*.example.org"])):
                 with patch.object(settings, key, value), self.assertRaises(RuntimeError):
                     settings.validate_production()
+
+    def test_unversioned_database_cannot_serve_production(self):
+        from app.db.health import require_head
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        with self.assertRaisesRegex(RuntimeError, "prepare_db"):
+            require_head(engine)

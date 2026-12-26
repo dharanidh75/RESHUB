@@ -17,6 +17,7 @@ def check(server, root):
     os.environ["DATABASE_URL"] = server.get_uri()
     from app.models import User, Folder, Resource, ChatHistory, Conversation
     from app.db.session import engine, SessionLocal
+    from app.db.health import require_head
     from app.services.resource import ResourceService
     from app.integrations.storage import ResourceStorage
     from app.core.errors import ServiceError
@@ -27,6 +28,7 @@ def check(server, root):
                        cwd=Path(__file__).resolve().parents[1])
 
     subprocess.run([sys.executable, "-m", "scripts.prepare_db"], check=True)
+    require_head(engine)
     migrate("upgrade", "head")
     migrate("downgrade", "base")
     migrate("upgrade", "head")

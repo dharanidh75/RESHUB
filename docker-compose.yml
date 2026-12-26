@@ -5,6 +5,7 @@ services:
       - "127.0.0.1:8000:8000"
     env_file: ./backend/.env
     environment:
+      RESHUB_ENV: ${RESHUB_ENV:-production}
       PORT: "8000"
       UPLOADS_DIR: /data/uploads
       CHROMA_PATH: /data/chroma

@@ -35,7 +35,10 @@ RAG_CHUNK_SIZE = 500
 RAG_OVERLAP = 50
 RAG_CONTEXT_BYTES = 6000
 
-PRODUCTION = os.getenv("RESHUB_ENV", "development") == "production"
+ENVIRONMENT = os.getenv("RESHUB_ENV", "development")
+if ENVIRONMENT not in ("development", "production"):
+    raise RuntimeError("RESHUB_ENV must be development or production")
+PRODUCTION = ENVIRONMENT == "production"
 
 
 def validate_production():

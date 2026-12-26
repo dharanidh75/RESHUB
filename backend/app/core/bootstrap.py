@@ -50,6 +50,9 @@ def initialize():
             raise RuntimeError("Run python -m scripts.prepare_db first")
         create_tables()
     check_schema(engine, Base.metadata)
+    if settings.PRODUCTION:
+        from app.db.health import require_head
+        require_head(engine)
     paths = (settings.UPLOAD_ROOT, settings.PROFILE_ROOT, settings.USERS_PATH, settings.MEMORY_PATH)
     for path in paths:
         path.mkdir(parents=True, exist_ok=True)
