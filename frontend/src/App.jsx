@@ -921,7 +921,7 @@ function HomeChatbot({ folders, setFolders }) {
       const blob = await api.downloadDocument(folderId, fmt);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url; a.download = `document.${fmt}`; a.click();
+      a.href = url; a.download = `document.${api.documentExtension(fmt)}`; a.click();
       URL.revokeObjectURL(url);
       setMessages((p) => [...p.slice(0, -1), { role: "bot", text: `✅ ${fmt.toUpperCase()} downloaded!` }]);
     } catch (err) {

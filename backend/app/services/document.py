@@ -1,31 +1,105 @@
-from app.agents.document_prompts import SYSTEM, document_prompt
-from app.models import Note
+import json
+import logging
+
+from app.agents.document_prompts import SYSTEM, BRIEFS
 from app.core.errors import ServiceError
-from app.services.folder import FolderService, MissingFolder
-from app.services.item import ItemService
-from app.rag.evidence import excerpts
 from app.core.settings import MODEL
 from app.integrations.providers import collection_for as project_collection, completion
+from app.rag.evidence import active_filter
+from app.repositories.document import inputs
+from app.schemas.document import Outline, Report
+from app.services.folder import FolderService, MissingFolder
+
+logger = logging.getLogger(__name__)
+LIMIT = 16
+GROUP = 10
 
 
-def generate_text(prompt: str) -> str:
-    response = completion(
-        model=MODEL, temperature=0.2, max_tokens=4000,
-        messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}])
-    return (response.choices[0].message.content or "").strip()
+def evidence(db, owner, folder_id, collection_for):
+    notes, files = inputs(db, owner, folder_id, LIMIT)
+    sources = {}
+    labels = {}
+    partial = len(notes) > LIMIT or len(files) > LIMIT or any(not f.indexed for f in files)
+
+    def add(label, text):
+        nonlocal partial
+        text = " ".join((text or "").split())
+        if text:
+            index = len(sources) + 1
+            sources[index] = text[:1200]
+            labels[index] = " ".join(label.split())[:180]
+            partial |= len(text) > 1200
+
+    for key, title, body in notes[:LIMIT]:
+        add(f"Note {key} · {title}", body or title)
+    names = {f.id: f.filename for f in files[:LIMIT] if f.indexed}
+    if names:
+        data = collection_for(folder_id).get(where=active_filter(names), limit=25,
+                                              include=["documents", "metadatas"])
+        seen = set()
+        rows = list(zip(data.get("documents") or [], data.get("metadatas") or []))
+        for text, meta in rows[:24]:
+            key = meta.get("resource_id")
+            if key in names and text.strip():
+                seen.add(key)
+                add(f"{names[key]} · chunk {meta.get('chunk', '?')}", text)
+        partial |= len(rows) > 24 or seen != set(names)
+    return sources, labels, partial
 
 
-def prepare_document(db, owner, folder_id, fmt, collection_for=project_collection, generate=generate_text):
+class ReportBuilder:
+    def __init__(self, complete, model):
+        self.complete, self.model = complete, model
+
+    def outline(self, sources, brief):
+        try:
+            reply = self.complete(
+                model=self.model, temperature=0.1, max_tokens=3600,
+                response_format={"type": "json_object"},
+                messages=[{"role": "system", "content": SYSTEM + "\n" + brief},
+                          {"role": "user", "content": json.dumps(sources, ensure_ascii=False)}])
+            outline = Outline.model_validate_json(reply.choices[0].message.content or "")
+            for section in outline.sections:
+                for item in section.findings:
+                    if item.source not in sources or item.quote not in sources[item.source]:
+                        raise ValueError("Invalid citation")
+            return outline.sections
+        except Exception as exc:
+            logger.warning("report_generation_failed error=%s", type(exc).__name__)
+            raise ServiceError(502, "Unable to verify generated content. Please retry.") from exc
+
+    def build(self, sources, labels, partial, mode):
+        original = sources
+        brief = BRIEFS[mode]
+        if len(sources) > GROUP:
+            reduced = {}
+            entries = list(sources.items())
+            for start in range(0, len(entries), GROUP):
+                group = dict(entries[start:start + GROUP])
+                for section in self.outline(group, brief + " Extract key evidence in one section."):
+                    for item in section.findings:
+                        reduced.setdefault(item.source, []).append(item.quote)
+            sources = {i: " ".join(quotes) for i, quotes in reduced.items()}
+        sections = self.outline(sources, brief)
+        if any(f.quote not in original[f.source] for section in sections for f in section.findings):
+            raise ServiceError(502, "Unable to verify original citations. Please retry.")
+        if mode == "quick":
+            sections = sections[:1]
+            sections[0].findings = sections[0].findings[:3]
+        used = sorted({f.source for s in sections for f in s.findings})
+        return Report(mode=mode, sections=sections, partial=partial,
+                      references={i: labels[i] for i in used})
+
+
+def prepare_document(db, owner, folder_id, mode="detailed", collection_for=project_collection,
+                     complete=completion, model=MODEL):
+    folders = FolderService(db, owner)
     try:
-        folder = FolderService(db, owner).get(folder_id)
+        folders.get(folder_id)
+        sources, labels, partial = evidence(db, owner, folder_id, collection_for)
+        if not sources:
+            raise ServiceError(422, "Add notes or wait for searchable resources first.")
+        report = ReportBuilder(complete, model).build(sources, labels, partial, mode)
+        return folders.get(folder_id), report
     except MissingFolder as exc:
         raise ServiceError(404, "Folder not found") from exc
-    notes = [n for n in ItemService(db, folder_id, Note).list_items()
-             if not (n.title or "").startswith("Summary —")]
-    chunks = excerpts(db, owner, folder_id, collection_for, 25)
-    context = "\n\n".join(chunks) or "[No indexed resource content available]"
-    notes_text = "\n".join(f"- {n.title}: {(n.content or '')[:300]}" for n in notes[:30])
-    summary = generate(document_prompt(fmt, folder, context, notes_text))
-    if not summary:
-        raise ServiceError(502, "No document content generated")
-    return folder, notes, summary

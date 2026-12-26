@@ -25,7 +25,7 @@ with patch("sqlalchemy.create_engine", return_value=create_engine("sqlite://")):
     from app.services.folder import FolderService
     from app.rag.evidence import excerpts
     from app.services.resource import ResourceService
-    from app.routers import auth_router, resources, drive_router
+    from app.routers import auth_router, resources, drive_router, document
     from app.integrations.storage import ResourceStorage
     from app.services.user import delete_account, resolve_user
 
@@ -51,7 +51,7 @@ class WorkspaceTests(TestCase):
         app.dependency_overrides[get_db] = lambda: self.db
         app.dependency_overrides[verified_claims] = lambda: {"uid": "one"}
         app.dependency_overrides[resources.local_storage] = lambda: self.files
-        for module in (auth_router, resources, drive_router):
+        for module in (auth_router, resources, drive_router, document):
             app.include_router(module.router)
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
@@ -131,12 +131,30 @@ class WorkspaceTests(TestCase):
             self.assertTrue(self.client.get(url+"/1").content.startswith(b"\x89PNG"))
             self.assertEqual(self.client.delete(url).status_code,200)
 
+    def test_document_endpoint_scope_and_validation(self):
+        url = "/folders/{}/generate-document/"
+        self.assertEqual(self.client.post(url.format(3)).status_code, 404)
+        self.assertEqual(self.client.post(url.format(1)).status_code, 422)
+        self.assertEqual(self.client.post(url.format(1) + "?mode=unknown").status_code, 422)
+
     def test_export(self):
-        folder, notes, content = prepare_document(self.db, 1, 1, "pdf", Mock(), lambda _: "A < B")
-        self.assertTrue(_make_pdf(folder, notes, content).read().startswith(b"%PDF"))
-        self.assertTrue(_make_docx(folder, notes, content).read().startswith(b"PK"))
-        self.assertTrue(_make_ppt(folder, "SLIDE: Sample\n- Text").read().startswith(b"PK"))
-        self.assertTrue(_make_spreadsheet(folder, "Name | Value\nA | 2").read().startswith(b"PK"))
+        from app.models import Note
+        from test_reports import reply
+        from docx import Document
+        from pptx import Presentation
+        from openpyxl import load_workbook
+        from pypdf import PdfReader
+        self.db.add(Note(folder_id=1, title="Input", content="Evidence"))
+        self.db.commit()
+        folder, report = prepare_document(self.db, 1, 1, complete=Mock(return_value=reply(text="=1+2")))
+        pdf = PdfReader(_make_pdf(folder, [], report))
+        self.assertIn("Contents", pdf.pages[0].extract_text())
+        self.assertIn("=1+2 [1]", pdf.pages[1].extract_text())
+        self.assertIn("Input", Document(_make_docx(folder, report)).paragraphs[-1].text)
+        slides = Presentation(_make_ppt(folder, report)).slides
+        self.assertIn("Evidence", slides[1].notes_slide.notes_text_frame.text)
+        cell = load_workbook(_make_spreadsheet(folder, report)).active["B2"]
+        self.assertEqual((cell.value, cell.data_type), ("=1+2", "s"))
 
     def test_schema_check_is_read_only(self):
         check_schema(self.engine, Base.metadata)

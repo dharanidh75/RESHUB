@@ -127,6 +127,7 @@ function ProjectFolder() {
   const [sessionId, setSessionId] = useState(uuidv4());
 
   // Summary Dropdown State
+  const [summaryMode, setSummaryMode] = useState("detailed");
   const [showSummaryDropdown, setShowSummaryDropdown] = useState(false);
   const dropdownRef = useRef(null);
 
@@ -337,10 +338,10 @@ function ProjectFolder() {
     setShowSummaryDropdown(false);
     setGeneratingDoc(fmt);
     try {
-      const blob = await api.downloadDocument(folderId, fmt);
+      const blob = await api.downloadDocument(folderId, fmt, summaryMode);
       const objUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = objUrl; a.download = `${folder?.name || "document"}.${fmt}`; a.click();
+      a.href = objUrl; a.download = `${folder?.name || "document"}.${api.documentExtension(fmt)}`; a.click();
       setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
       showToast(`✅ ${fmt.toUpperCase()} downloaded!`);
     } catch (err) {
@@ -451,7 +452,7 @@ function ProjectFolder() {
       const blob = await api.downloadDocument(targetFolderId, fmt);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url; a.download = `document.${fmt}`; a.click();
+      a.href = url; a.download = `document.${api.documentExtension(fmt)}`; a.click();
       URL.revokeObjectURL(url);
       setMessages((p) => [...p.slice(0, -1), { role: "bot", text: `✅ ${fmt.toUpperCase()} downloaded!` }]);
     } catch (err) {
@@ -659,6 +660,12 @@ function ProjectFolder() {
                             exit={{ opacity: 0, scale: 0.8, rotate: 15 }}
                             transition={{ type: "spring", stiffness: 300, damping: 20 }}
                           >
+                            <select aria-label="Summary style" value={summaryMode}
+                              onChange={(e) => setSummaryMode(e.target.value)}>
+                              {["quick", "detailed", "technical", "literature-review", "comparative",
+                                "research-gap", "progress-report", "exam-note"].map(mode =>
+                                <option key={mode} value={mode}>{mode.replaceAll("-", " ")}</option>)}
+                            </select>
                             <button onClick={() => handleGenerateDoc("docx")}>📝 DOCX</button>
                             <button onClick={() => handleGenerateDoc("pdf")}>📄 PDF</button>
                             <button onClick={() => handleGenerateDoc("ppt")}>📊 PPT</button>

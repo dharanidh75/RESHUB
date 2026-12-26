@@ -109,7 +109,8 @@ def _generate_summary(db, folder_id: Optional[int], state: AgentState) -> dict:
 
     providers = state["providers"]
     from app.services.summary import generate_summary
-    return generate_summary(db, state["user_id"], folder_id, providers.collection, providers.complete, MODEL)
+    return generate_summary(db, state["user_id"], folder_id, providers.collection, providers.complete, MODEL,
+                            mode=state["tool_args"].get("mode", "detailed"))
 
 
 # ─── WEB SEARCH FALLBACK NODE ───────────────────────────────────

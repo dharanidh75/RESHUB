@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
+from app.schemas.document import Mode
 from app.models import User
 from app.db.session import get_db
 from app.core.auth import get_current_user
@@ -13,36 +14,37 @@ router = APIRouter(tags=["document"])
 def generate_document(
     folder_id: int,
     fmt: str = Query("docx", regex="^(docx|pdf|ppt|spreadsheet)$"),
+    mode: Mode = "detailed",
     db = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    folder, filtered_notes, rag_summary = prepare_document(
-        db, user.id, folder_id, fmt)
+    folder, report = prepare_document(
+        db, user.id, folder_id, mode)
     safe_name = "".join(c if (c.isascii() and c.isalnum()) or c in ("-", "_") else "_" for c in folder.name)
 
     if fmt == "pdf":
-        buf = _make_pdf(folder, filtered_notes, rag_summary)
+        buf = _make_pdf(folder, [], report)
         return StreamingResponse(
             buf,
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="{safe_name}_document.pdf"'},
         )
     elif fmt == "ppt":
-        buf = _make_ppt(folder, rag_summary)
+        buf = _make_ppt(folder, report)
         return StreamingResponse(
             buf,
             media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
             headers={"Content-Disposition": f'attachment; filename="{safe_name}_presentation.pptx"'},
         )
     elif fmt == "spreadsheet":
-        buf = _make_spreadsheet(folder, rag_summary)
+        buf = _make_spreadsheet(folder, report)
         return StreamingResponse(
             buf,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             headers={"Content-Disposition": f'attachment; filename="{safe_name}_data.xlsx"'},
         )
     else:
-        buf = _make_docx(folder, filtered_notes, rag_summary)
+        buf = _make_docx(folder, report)
         return StreamingResponse(
             buf,
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",

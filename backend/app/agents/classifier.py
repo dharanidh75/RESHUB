@@ -6,6 +6,7 @@ Handles intent classification, routing, and tool call extraction.
 
 import json
 import re
+from app.agents.document_prompts import BRIEFS
 from app.core.settings import MODEL
 from app.integrations.providers import AssistantProviders
 from app.agents.prompts import SYSTEM_PROMPT, TOOL_DESCRIPTIONS
@@ -34,6 +35,8 @@ ARG_LIMITS = {"folder_name": 200, "todo_name": 500, "note_title": 300}
 
 def tool_schema(name, arg):
     properties = {arg: {"type": "string", "maxLength": ARG_LIMITS[arg]}} if arg else {}
+    if name == "generate_summary":
+        properties["mode"] = {"type": "string", "enum": list(BRIEFS)}
     return {"type": "function", "function": {
         "name": name, "description": TOOL_DESCRIPTIONS[name],
         "parameters": {"type": "object", "properties": properties,
@@ -127,6 +130,10 @@ def classify_and_route(state: dict) -> dict:
         except (TypeError, ValueError):
             return clarify
         key = TOOL_REQUIRED_ARG[call.name]
+        if call.name == "generate_summary" and isinstance(args, dict) and set(args) == {"mode"}:
+            if not isinstance(args["mode"], str) or args["mode"] not in BRIEFS:
+                return clarify
+            return route("tool_call", tool=call.name, args=args)
         if not isinstance(args, dict) or set(args) - ({key} if key else set()):
             return clarify
         if key:

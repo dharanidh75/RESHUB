@@ -87,10 +87,10 @@ class FolderServiceTests(TestCase):
         client.chat.completions.create.assert_not_called()
         self.db.add(Note(title="Input", content="Evidence", folder_id=1))
         self.db.commit()
-        client.chat.completions.create.return_value.choices = [
-            SimpleNamespace(message=SimpleNamespace(content="Summary text"))]
+        from test_reports import reply
+        client.chat.completions.create.return_value = reply()
         self.assertTrue(generate()["summary_saved"])
-        self.assertEqual(self.db.query(Note).filter_by(content="Summary text").count(), 1)
+        self.assertEqual(self.db.query(Note).filter(Note.content.contains("Summary text [1]")).count(), 1)
         collection.assert_not_called()
 
     def test_summary_does_not_write_after_deletion(self):
@@ -103,7 +103,8 @@ class FolderServiceTests(TestCase):
         self.db.commit()
         def respond(**kwargs):
             self.service.delete(1)
-            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="Late reply"))])
+            from test_reports import reply
+            return reply()
 
         client = Mock()
         client.chat.completions.create.side_effect = respond

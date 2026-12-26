@@ -1,151 +1,189 @@
-import io
-import re
-from datetime import datetime
+from io import BytesIO
+from textwrap import wrap
 from xml.sax.saxutils import escape
-from app.schemas.folder import FolderView
-from app.core.errors import ServiceError
+
+from app.schemas.document import Report
 
 
-def _make_docx(folder: FolderView, notes: list, rag_summary: str) -> io.BytesIO:
-    from docx import Document
-    from docx.shared import RGBColor
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
+def title(report):
+    return report.mode.replace("-", " ").title() + (" · Partial coverage" if report.partial else "")
 
-    doc = Document()
 
-    title = doc.add_heading(folder.name, level=0)
-    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-
-    sub = doc.add_paragraph(f"Generated on {datetime.utcnow().strftime('%B %d, %Y')}")
-    sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    sub.runs[0].font.color.rgb = RGBColor(0x6B, 0x8F, 0xA3)
-
-    doc.add_heading("Project Summary", level=1)
-    doc.add_paragraph(rag_summary)
-
-    if notes:
-        doc.add_heading("Notes", level=1)
-        for n in notes:
-            doc.add_heading(n.title or "Untitled", level=2)
-            doc.add_paragraph(n.content or "")
-
-    buf = io.BytesIO()
-    doc.save(buf)
+def saved(document):
+    buf = BytesIO()
+    document.save(buf)
     buf.seek(0)
     return buf
 
 
-def _make_pdf(folder: FolderView, notes: list, rag_summary: str) -> io.BytesIO:
-    try:
-        from reportlab.lib.pagesizes import A4
-        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-        from reportlab.lib.units import cm
-        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
-        from reportlab.lib.colors import HexColor
-
-        buf = io.BytesIO()
-        doc = SimpleDocTemplate(buf, pagesize=A4,
-                                leftMargin=2*cm, rightMargin=2*cm,
-                                topMargin=2*cm, bottomMargin=2*cm)
-        styles = getSampleStyleSheet()
-        accent = HexColor("#2b6777")
-
-        title_style = ParagraphStyle("title", parent=styles["Title"],
-                                     textColor=accent, fontSize=22, spaceAfter=6)
-        h1_style = ParagraphStyle("h1", parent=styles["Heading1"],
-                                  textColor=accent, fontSize=14, spaceAfter=4)
-        h2_style = ParagraphStyle("h2", parent=styles["Heading2"],
-                                  textColor=HexColor("#1a4f5c"), fontSize=12, spaceAfter=4)
-        body_style = ParagraphStyle("body", parent=styles["Normal"],
-                                    fontSize=10, leading=16, spaceAfter=8)
-
-        story = [
-            Paragraph(escape(folder.name), title_style),
-            Paragraph(f"Generated {datetime.utcnow().strftime('%B %d, %Y')}", styles["Normal"]),
-            Spacer(1, 0.5*cm),
-            Paragraph("Project Summary", h1_style),
-            Spacer(1, 0.2*cm),
-        ]
-
-        for para in rag_summary.split("\n\n"):
-            story.append(Paragraph(escape(para).replace("\n", "<br/>"), body_style))
-
-        if notes:
-            story += [Spacer(1, 0.5*cm), Paragraph("Notes", h1_style)]
-            for n in notes:
-                story.append(Paragraph(escape(n.title or "Untitled"), h2_style))
-                story.append(Paragraph(escape(n.content or "").replace("\n", "<br/>"), body_style))
-                story.append(Spacer(1, 0.3*cm))
-
-        doc.build(story)
-        buf.seek(0)
-        return buf
-
-    except ImportError:
-        raise ServiceError(503, "reportlab not installed.")
+def _make_docx(folder, report):
+    from docx import Document
+    doc = Document()
+    doc.add_heading(folder.name, 0)
+    doc.add_paragraph(title(report), "Subtitle")
+    for section in report.sections:
+        doc.add_heading(section.heading, 1)
+        for item in section.findings:
+            doc.add_paragraph(f"{item.text} [{item.source}]", "List Bullet")
+    doc.add_heading("References", 1)
+    for i, label in report.references.items():
+        doc.add_paragraph(f"[{i}] {label}")
+    return saved(doc)
 
 
-def _make_ppt(folder: FolderView, rag_summary: str) -> io.BytesIO:
-    try:
-        from pptx import Presentation
-        prs = Presentation()
-        
-        # Title slide
-        title_slide_layout = prs.slide_layouts[0]
-        slide = prs.slides.add_slide(title_slide_layout)
-        slide.shapes.title.text = folder.name
-        slide.placeholders[1].text = f"Project Overview\nGenerated on {datetime.utcnow().strftime('%Y-%m-%d')}"
+def _make_pdf(folder, notes, report):
+    """The plan service also supplies plain text for approved plan receipts."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, PageBreak, Spacer, Table
 
-        # Parse slides from markdown-like output (assuming the LLM separates slides with "---" or "SLIDE:")
-        slide_blocks = re.split(r'\n---\n|\n(?=SLIDE \d+:)', rag_summary)
-        
-        for block in slide_blocks:
-            block = block.strip()
-            if not block:
-                continue
-            
-            lines = block.split('\n')
-            slide_title = lines[0].replace("SLIDE", "").replace(":", "").strip()
-            body_text = "\n".join(lines[1:]).strip()
+    buf = BytesIO()
+    class Template(SimpleDocTemplate):
+        def afterFlowable(self, flowable):
+            if isinstance(flowable, Paragraph) and flowable.style.name == "Heading1" and self.page > 1:
+                self.notify("TOCEntry", (0, escape(flowable.getPlainText()), self.page))
 
-            bullet_slide_layout = prs.slide_layouts[1]
-            slide = prs.slides.add_slide(bullet_slide_layout)
-            
-            if slide.shapes.title:
-                slide.shapes.title.text = slide_title
-            
-            if len(slide.placeholders) > 1:
-                tf = slide.placeholders[1].text_frame
-                tf.text = body_text
+    doc = Template(buf, pagesize=A4, leftMargin=48, rightMargin=48)
+    styles = getSampleStyleSheet()
+    accent = colors.HexColor("#16616B")
+    for key in ("Title", "Heading1", "Heading2"):
+        styles[key].textColor = accent
 
-        buf = io.BytesIO()
-        prs.save(buf)
-        buf.seek(0)
-        return buf
-    except ImportError:
-        raise ServiceError(503, "python-pptx not installed.")
+    def paragraph(text, style="BodyText"):
+        return Paragraph(escape(text).replace("\n", "<br/>"), styles[style])
 
+    def footer(canvas, document):
+        canvas.setFillColor(accent)
+        canvas.drawRightString(545, 32, f"ResHub    /    {document.page}")
 
-def _make_spreadsheet(folder: FolderView, rag_summary: str) -> io.BytesIO:
-    try:
-        import openpyxl
-        wb = openpyxl.Workbook()
-        ws = wb.active
-        ws.title = "Project Data"
-        
-        # The prompt asks for tabular CSV format separated by pipes |
-        for r_idx, line in enumerate(rag_summary.split("\n"), 1):
-            if not line.strip() or line.startswith("```"):
-                continue
-            cols = [c.strip() for c in line.split("|") if c.strip()]
-            for c_idx, val in enumerate(cols, 1):
-                ws.cell(row=r_idx, column=c_idx, value=val).data_type = "s"
-                
-        buf = io.BytesIO()
-        wb.save(buf)
-        buf.seek(0)
-        return buf
-    except ImportError:
-        raise ServiceError(503, "openpyxl not installed.")
+    story = [paragraph(folder.name, "Title")]
+    if isinstance(report, Report):
+        story.extend([paragraph(title(report), "Heading2"), Spacer(1, 45),
+                      paragraph("Contents", "Heading1")])
+        from reportlab.platypus.tableofcontents import TableOfContents
+        from reportlab.graphics.shapes import Drawing, Rect, String
+        story.append(TableOfContents())
+        figure = Drawing(450, 150)
+        for n, section in enumerate(report.sections):
+            y = 110 - n * 20
+            figure.add(String(0, y, f"Section {n+1}", fontSize=9))
+            figure.add(Rect(65, y-2, 60 * len(section.findings), 11, fillColor=accent, strokeWidth=0))
+            figure.add(String(75 + 60 * len(section.findings), y, str(len(section.findings))))
+        story.extend([Spacer(1, 24), paragraph("Findings per section", "Heading2"), figure])
+        for section in report.sections:
+            story.extend([PageBreak(), paragraph(section.heading, "Heading1")])
+            for item in section.findings:
+                story.extend([paragraph(f"{item.text} [{item.source}]"),
+                              paragraph(item.quote, "Italic"), Spacer(1, 12)])
+        story.extend([PageBreak(), paragraph("References", "Heading1")])
+        rows = [[f"[{i}]", paragraph(label)] for i, label in report.references.items()]
+        story.append(Table(rows, colWidths=[50, 420], style=[
+            ("ROWBACKGROUNDS", (0, 0), (-1, -1), [colors.aliceblue, colors.white]),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+    else:
+        story.extend(paragraph(p) for p in report.split("\n\n"))
+    doc.multiBuild(story, onFirstPage=footer, onLaterPages=footer)
+    buf.seek(0)
+    return buf
 
 
+def _make_ppt(folder, report):
+    from pptx import Presentation
+    from pptx.util import Inches, Pt
+    from pptx.dml.color import RGBColor
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.enum.shapes import MSO_SHAPE
+    from collections import Counter
+
+    deck = Presentation()
+    deck.slide_width = Inches(13.33)
+
+    def box(slide, text, y, size, height, width=11.8, x=0.7, card=False):
+        bounds = (Inches(x), Inches(y), Inches(width), Inches(height))
+        shape = (slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, *bounds) if card
+                 else slide.shapes.add_textbox(*bounds))
+        if card:
+            shape.fill.solid()
+            shape.fill.fore_color.rgb = RGBColor.from_string("E4F3F4")
+            shape.line.fill.background()
+        frame = shape.text_frame
+        frame.word_wrap = True
+        frame.text = text
+        for p in frame.paragraphs:
+            p.font.name = "Calibri"
+            p.font.size = Pt(size)
+            p.font.color.rgb = RGBColor.from_string("125B65" if size >= 24 else "18334A")
+            p.font.bold = size >= 24
+
+    def page(heading):
+        slide = deck.slides.add_slide(deck.slide_layouts[6])
+        box(slide, heading, 0.35, 27, 1.2)
+        box(slide, f"ResHub   /   {title(report)}   /   {len(deck.slides)}", 6.9, 12, 0.4)
+        return slide
+
+    cover = page(title(report))
+    box(cover, folder.name, 1.8, 30, 4.5)
+    if len(report.sections) > 1:
+        overview = page("Report overview")
+        for i, section in enumerate(report.sections):
+            box(overview, f"{i+1}   {section.heading}", 1.6 + (i//2)*1.7,
+                15, 1.5, 5.8, 0.7 + (i%2)*6, card=True)
+    counts = Counter()
+    for section in report.sections:
+        for start in range(0, len(section.findings), 2):
+            slide = page(section.heading)
+            notes = []
+            for j, item in enumerate(section.findings[start:start+2]):
+                counts[item.source] += 1
+                box(slide, f"[{item.source}]", 1.8 + j*2.4, 18, 1, 1, card=True)
+                box(slide, item.text, 1.7 + j*2.4, 15 if len(item.text) > 130 else 18, 2.25, 10.3, 2)
+                notes.append(f"[{item.source}] {report.references[item.source]}\n{item.quote}")
+            slide.notes_slide.notes_text_frame.text = "\n\n".join(notes)
+    if len(counts) > 1:
+        slide = page("Most cited sources · findings per source")
+        chart = CategoryChartData()
+        top = counts.most_common(6)
+        chart.categories = [f"[{i}]" for i, _ in top]
+        chart.add_series("Findings", [n for _, n in top])
+        slide.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, Inches(1), Inches(1.6),
+                               Inches(11), Inches(5), chart)
+    refs = list(report.references.items())
+    for start in range(0, len(refs), 3):
+        slide = page("References")
+        for j, (i, label) in enumerate(refs[start:start+3]):
+            box(slide, f"[{i}] {label}", 1.6+j*1.7, 15, 1.65)
+    return saved(deck)
+
+
+def _make_spreadsheet(folder, report):
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Findings"
+    sheet.freeze_panes = "A2"
+    widths = [28, 52, 40, 52, 30]
+    for col, width in zip("ABCDE", widths):
+        sheet.column_dimensions[col].width = width
+
+    def row(values):
+        sheet.append(values)
+        lines = 1
+        for cell, width in zip(sheet[sheet.max_row], widths):
+            cell.data_type = "s"
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+            lines = max(lines, len(wrap(cell.value, width - 5)))
+            if cell.row == 1:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill("solid", fgColor="125B65")
+        sheet.row_dimensions[sheet.max_row].height = 18 * lines + 6
+
+    row(["Section", "Finding", "Reference", "Evidence", "Report"])
+    for section in report.sections:
+        for item in section.findings:
+            row([section.heading, item.text, f"[{item.source}] {report.references[item.source]}",
+                 item.quote, title(report)])
+    sheet.auto_filter.ref = sheet.dimensions
+    return saved(book)

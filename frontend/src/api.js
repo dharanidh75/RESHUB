@@ -254,8 +254,9 @@ export const api = {
     request("DELETE", `/history/global/${sessionId}`),
 
   // Document generation
-  downloadDocument: async (folderId, fmt = "docx") => {
-    const blob = await requestBlob(`/folders/${folderId}/generate-document/?fmt=${fmt}`, "POST");
+  documentExtension: (fmt) => ({ ppt: "pptx", spreadsheet: "xlsx" }[fmt] || fmt),
+  downloadDocument: async (folderId, fmt = "docx", mode = "detailed") => {
+    const blob = await requestBlob(`/folders/${folderId}/generate-document/?fmt=${fmt}&mode=${encodeURIComponent(mode)}`, "POST");
     return blob;
   },
 
