@@ -36,3 +36,9 @@ railway-deploy-patch.tar.gz
 
 # Firebase Service Account
 serviceAccountKey.json
+
+backend/users/
+backend/data/
+backend/chroma_memory_db/
+frontend/src/*.reshub.bak.*
+.ruff_cache/

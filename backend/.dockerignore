@@ -13,3 +13,9 @@ newrelic.ini
 .vscode/
 .idea/
 *.swp
+
+users/
+data/
+chroma_memory_db/
+serviceAccountKey.json
+.venv/
