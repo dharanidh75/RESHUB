@@ -1,12 +1,23 @@
 import logging
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from app.core.response_policy import ResponsePolicy
 from app.core.errors import ServiceError
 
 logger = logging.getLogger("reshub.api")
 
 
 def register_errors(app: FastAPI):
+    app.add_middleware(ResponsePolicy)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request: Request, exc: RequestValidationError):
+        # Keep field locations and validation messages without echoing submitted data.
+        details = [{k: error[k] for k in ("loc", "msg", "type") if k in error}
+                   for error in exc.errors()]
+        return JSONResponse({"detail": details}, status_code=422)
+
     @app.exception_handler(ServiceError)
     async def expected(request: Request, exc: ServiceError):
         return JSONResponse({"detail": exc.detail}, status_code=exc.status)

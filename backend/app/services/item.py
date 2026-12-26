@@ -1,4 +1,7 @@
 """Note and task writes participate in the caller's transaction."""
+from hashlib import sha256
+from app.core.errors import ServiceError
+from app.repositories.folder import lock_folder
 from datetime import datetime, timezone
 from app.models import AuditLog, Note, Task
 from app.repositories.calendar import remove_slot
@@ -44,6 +47,21 @@ class ItemService:
                              target_type=self.model.__name__.lower(), target_id=item.id,
                              payload_snapshot=snapshot))
         item.deleted_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    def create_task(self, owner, body, key):
+        with transaction(self.db):
+            if lock_folder(self.db, owner, self.folder_id) is None:
+                raise ServiceError(404, "Folder not found")
+            fields = body.model_dump()
+            if key is not None:
+                digest = sha256(body.model_dump_json().encode()).hexdigest()
+                existing = self.repo.task_request(str(key))
+                if existing is not None:
+                    if existing.deleted_at or existing.request_digest != digest:
+                        raise ServiceError(409, "This request ID has already been used.")
+                    return self.snapshot(existing)
+                fields.update(request_id=str(key), request_digest=digest)
+            return self.snapshot(self.create(**fields))
 
     def create_one(self, **fields):
         with transaction(self.db):

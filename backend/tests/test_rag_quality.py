@@ -81,12 +81,17 @@ def benchmark():
             answer, cited = render(json.dumps(payload), found)
             pages += cited[0].key == target and answer.endswith(f"[study.pdf, p. {page}]")
     n = len(CASES)
-    return {"queries": n, "hit@3": hits/n, "MRR@3": reciprocal/n, "citation_accuracy": pages/n}
+    baseline = [1 / (ranking.index(target) + 1) if target in ranking[:3] else 0
+                for _, ranking, target, _ in CASES]
+    return {"semantic_hit@3": sum(bool(score) for score in baseline)/n,
+            "semantic_MRR@3": sum(baseline)/n, "queries": n, "hit@3": hits/n, "MRR@3": reciprocal/n, "citation_accuracy": pages/n}
 
 
 class QualityTests(TestCase):
     def test_benchmark(self):
         scores = benchmark()
+        self.assertGreater(scores["hit@3"], scores["semantic_hit@3"])
+        self.assertGreater(scores["MRR@3"], scores["semantic_MRR@3"])
         self.assertEqual(scores["hit@3"], 1)
         self.assertGreaterEqual(scores["MRR@3"], .9)
         self.assertEqual(scores["citation_accuracy"], 1)

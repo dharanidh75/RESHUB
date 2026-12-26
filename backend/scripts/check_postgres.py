@@ -103,6 +103,20 @@ def check(server, root):
     with SessionLocal() as db:
         assert db.scalar(select(func.count(TaskSlot.task_id))) == 1
     print("Concurrent calendar bookings produced one slot and one conflict")
+    from app.services.item import ItemService
+    from app.schemas.calendar import TaskCreate
+    key = uuid4()
+
+    def retry(_):
+        with SessionLocal() as db:
+            gate.wait(timeout=15)
+            return ItemService(db, 1, Task).create_task(1, TaskCreate(text="Read"), key)["id"]
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        assert len(set(executor.map(retry, range(8)))) == 1
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count(Task.id)).where(Task.request_id == str(key))) == 1
+    print("Eight concurrent retries created exactly one task")
     engine.dispose()
 
 

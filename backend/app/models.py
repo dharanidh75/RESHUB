@@ -80,9 +80,13 @@ class Note(Base):
 class Task(Base):
     __tablename__ = "tasks"
     __table_args__ = (
+        Index("uq_task_request", "folder_id", "request_id", unique=True,
+              postgresql_where=text("request_id IS NOT NULL"), sqlite_where=text("request_id IS NOT NULL")),
         Index("ix_tasks_scope", "folder_id", "deleted_at", "id"),
     )
     id          = Column(Integer, primary_key=True, index=True)
+    request_id = Column(String(36))
+    request_digest = Column(String(64))
     text        = Column(String(500), nullable=False)
     completed   = Column(Boolean, default=False)
     deadline    = Column(DateTime, nullable=True)

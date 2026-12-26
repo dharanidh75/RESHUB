@@ -1,3 +1,4 @@
+import { v4 as uuid } from "uuid";
 import { readChatStream } from "./chatStream";
 import { auth } from "./firebase";
 
@@ -16,11 +17,12 @@ export function isLoggedIn() {
 
 function redirectToAuth() { window.location.replace("/auth"); }
 
-async function authenticated(method, path, body, isFormData, signal) {
+async function authenticated(method, path, body, isFormData, signal, requestId) {
   const token = await getToken();
   if (!token) { redirectToAuth(); throw new Error("Not authenticated"); }
 
   const headers = {};
+  if (requestId) headers["Idempotency-Key"] = requestId;
   headers["Authorization"] = `Bearer ${token}`;
   if (body && !isFormData) headers["Content-Type"] = "application/json";
 
@@ -147,7 +149,10 @@ export const api = {
 
   // Tasks
   getTasks:   (folderId)                 => request("GET", `/folders/${folderId}/tasks/`),
-  createTask: (folderId, text, deadline) => request("POST", `/folders/${folderId}/tasks/`, { text, deadline }),
+  createTask: async (folderId, text, deadline, requestId = uuid()) => {
+    const response = await authenticated("POST", `/folders/${folderId}/tasks/`, { text, deadline }, false, undefined, requestId);
+    return response.json();
+  },
   updateTask: (folderId, taskId, data)   => request("PUT", `/folders/${folderId}/tasks/${taskId}`, data),
   deleteTask: (folderId, taskId)         => request("DELETE", `/folders/${folderId}/tasks/${taskId}`),
 

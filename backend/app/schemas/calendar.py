@@ -51,8 +51,7 @@ class Window(Timing):
         return self
 
 
-class TaskCreate(BaseModel):
-    text: str = Field(min_length=1, max_length=500)
+class TaskDeadline(BaseModel):
     deadline: datetime | None = None
 
     @field_validator("deadline")
@@ -61,6 +60,10 @@ class TaskCreate(BaseModel):
         return value.astimezone(timezone.utc).replace(tzinfo=None) if value and value.tzinfo else value
 
 
-class TaskUpdate(TaskCreate):
+class TaskCreate(TaskDeadline):
+    text: str = Field(min_length=1, max_length=500)
+
+
+class TaskUpdate(TaskDeadline):
     text: str | None = Field(None, min_length=1, max_length=500)
     completed: bool | None = None

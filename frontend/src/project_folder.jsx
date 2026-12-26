@@ -1,3 +1,4 @@
+import { v4 as uuid } from "uuid";
 import { useChatScroll } from "./useChatScroll";
 import CalendarPanel from "./CalendarPanel";
 import PlanPanel from "./PlanPanel";
@@ -123,6 +124,7 @@ function Workspace({ folderId }) {
   // Tasks
   const [tasks, setTasks] = useState([]);
   const [taskInput, setTaskInput] = useState("");
+  const taskRequest = useRef(null);
   const [addingTask, setAddingTask] = useState(false);
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [togglingTask, setTogglingTask] = useState(null);
@@ -342,11 +344,15 @@ function Workspace({ folderId }) {
 
   /* ── Task handlers ──────────────────────────────────────────────────────── */
   const handleAddTask = async () => {
-    if (!taskInput.trim()) return;
+    if (!taskInput.trim() || addingTask) return;
+    if (taskRequest.current?.text !== taskInput.trim()) {
+      taskRequest.current = { text: taskInput.trim(), id: uuid() };
+    }
     setAddingTask(true);
     try {
-      const t = await api.createTask(folderId, taskInput.trim());
-      setTasks((p) => [...p, t]);
+      const t = await api.createTask(folderId, taskInput.trim(), undefined, taskRequest.current.id);
+      taskRequest.current = null;
+      setTasks((p) => p.some(row => row.id === t.id) ? p : [...p, t]);
       setTaskInput(""); setShowTaskModal(false);
       showToast("✅ Task added");
     } catch (err) {
