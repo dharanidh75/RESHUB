@@ -62,3 +62,53 @@ class Reports(TestCase):
         pdf = PdfReader(_make_pdf(folder, [], report))
         self.assertIn("Topic 6", pdf.pages[0].extract_text())
         self.assertIn("References", pdf.pages[-1].extract_text())
+
+    def test_export_content_contracts(self):
+        from app.services.export import export_report
+        from app.agents.document_prompts import EXPORT_FORMATS
+        sources = {i: f"Experiment {i} measures the effect of attention on translation." for i in range(1, 9)}
+        labels = {i: f"Study {i}" for i in sources}
+        for fmt, brief in EXPORT_FORMATS.items():
+            payload = {"sections": [{"heading": f"Topic {k}", "findings": [
+                {"source": i, "text": f"Observation {i}"} for i in range(k, k+4)
+            ]} for k in (1, 5)]}
+            client = Mock(return_value=SimpleNamespace(choices=[
+                SimpleNamespace(message=SimpleNamespace(content=json.dumps(payload)))]))
+            report = export_report(sources, labels, False, "technical", fmt, client, "fake")
+            system = client.call_args.kwargs["messages"][0]["content"]
+            self.assertIn(brief, system)
+            self.assertIn(BRIEFS["technical"], system)
+            self.assertEqual(len(report.references), 8)
+            self.assertEqual(report.sections[0].findings[0].quote, sources[1])
+
+    def test_export_fallback_depth_and_noise(self):
+        from app.services.export import export_report
+        from app.views.document_renderers import _make_pdf, _make_docx, _make_ppt, _make_spreadsheet
+        from pypdf import PdfReader
+        from docx import Document
+        from pptx import Presentation
+        from openpyxl import load_workbook
+        sources = {i: " ".join(f"Layer {i} uses attention to process sequence number {j}."
+                               for j in range(10)) for i in range(1, 4)}
+        sources[4] = "Exam Preparation Notes"
+        sources[5] = "CISCOU -3005https://en.wikipedia.org/wiki/Graph_theoryFor Building!"
+        sources[6] = "Ashish, with Illia, designed and implemented the first Transformer models."
+        labels = {i: f"Study {i}" for i in sources}
+        client = Mock(return_value=SimpleNamespace(choices=[SimpleNamespace(
+            message=SimpleNamespace(content="invalid"))]))
+        folder = SimpleNamespace(name="DL")
+        def make(fmt, mode="exam-note"):
+            return export_report(sources, labels, False, mode, fmt, client, "fake")
+        doc = Document(_make_docx(folder, make("docx")))
+        self.assertEqual(sum("Layer " in p.text for p in doc.paragraphs), 24)
+        self.assertTrue(any("Self-check" in p.text for p in doc.paragraphs))
+        pdf = PdfReader(_make_pdf(folder, [], make("pdf")))
+        text = " ".join(page.extract_text() for page in pdf.pages)
+        self.assertEqual(text.count("Layer "), 18)
+        self.assertNotIn("wikipedia", text)
+        self.assertNotIn("Ashish", text)
+        slides = Presentation(_make_ppt(folder, make("ppt"))).slides
+        self.assertEqual(sum("Layer " in s.notes_slide.notes_text_frame.text for s in slides), 6)
+        sheet = load_workbook(_make_spreadsheet(folder, make("spreadsheet"))).active
+        self.assertEqual(sheet.max_row, 25)
+        self.assertEqual(len(make("docx", "quick").sections[0].findings), 3)

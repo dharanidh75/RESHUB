@@ -19,7 +19,7 @@ def generate_document(
     user: User = Depends(get_current_user),
 ):
     folder, report = prepare_document(
-        db, user.id, folder_id, mode)
+        db, user.id, folder_id, mode, fmt=fmt)
     safe_name = "".join(c if (c.isascii() and c.isalnum()) or c in ("-", "_") else "_" for c in folder.name)
 
     if fmt == "pdf":

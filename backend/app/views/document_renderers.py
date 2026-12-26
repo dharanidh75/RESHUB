@@ -6,7 +6,10 @@ from app.schemas.document import Report
 
 
 def title(report):
-    return report.mode.replace("-", " ").title() + (" · Partial coverage" if report.partial else "")
+    label = report.mode.replace("-", " ").title()
+    if report.extractive:
+        label += " · Source excerpts only"
+    return label + (" · Partial coverage" if report.partial else "")
 
 
 def saved(document):
@@ -24,7 +27,12 @@ def _make_docx(folder, report):
     for section in report.sections:
         doc.add_heading(section.heading, 1)
         for item in section.findings:
-            doc.add_paragraph(f"{item.text} [{item.source}]", "List Bullet")
+            doc.add_paragraph(f"{item.text} [{item.source}]")
+            if item.quote != item.text:
+                doc.add_paragraph(item.quote, "Quote")
+        if report.mode == "exam-note":
+            doc.add_paragraph("Self-check", "Heading 2")
+            doc.add_paragraph(f"Explain {section.heading} in your own words. Which example supports your answer?")
     doc.add_heading("References", 1)
     for i, label in report.references.items():
         doc.add_paragraph(f"[{i}] {label}")
@@ -74,8 +82,10 @@ def _make_pdf(folder, notes, report):
         for section in report.sections:
             story.extend([PageBreak(), paragraph(section.heading, "Heading1")])
             for item in section.findings:
-                story.extend([paragraph(f"{item.text} [{item.source}]"),
-                              paragraph(item.quote, "Italic"), Spacer(1, 12)])
+                story.append(paragraph(f"{item.text} [{item.source}]"))
+                if item.quote != item.text:
+                    story.append(paragraph(item.quote, "Italic"))
+                story.append(Spacer(1, 12))
         story.extend([PageBreak(), paragraph("References", "Heading1")])
         rows = [[f"[{i}]", paragraph(label)] for i, label in report.references.items()]
         story.append(Table(rows, colWidths=[50, 420], style=[
@@ -141,7 +151,7 @@ def _make_ppt(folder, report):
                 box(slide, item.text, 1.7 + j*2.4, 15 if len(item.text) > 130 else 18, 2.25, 10.3, 2)
                 notes.append(f"[{item.source}] {report.references[item.source]}\n{item.quote}")
             slide.notes_slide.notes_text_frame.text = "\n\n".join(notes)
-    if len(counts) > 1:
+    if len(counts) > 1 and (len(set(counts.values())) > 1 or len(counts) >= 6):
         slide = page("Most cited sources · findings per source")
         chart = CategoryChartData()
         top = counts.most_common(6)
@@ -184,6 +194,6 @@ def _make_spreadsheet(folder, report):
     for section in report.sections:
         for item in section.findings:
             row([section.heading, item.text, f"[{item.source}] {report.references[item.source]}",
-                 item.quote, title(report)])
+                 item.quote if item.quote != item.text else "Verbatim excerpt", title(report)])
     sheet.auto_filter.ref = sheet.dimensions
     return saved(book)

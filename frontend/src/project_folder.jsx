@@ -449,7 +449,7 @@ function ProjectFolder() {
   const handleDocDownload = async (targetFolderId, fmt) => {
     setMessages((p) => [...p, { role: "bot", text: `⏳ Generating ${fmt.toUpperCase()}...` }]);
     try {
-      const blob = await api.downloadDocument(targetFolderId, fmt);
+      const blob = await api.downloadDocument(targetFolderId, fmt, summaryMode);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url; a.download = `document.${api.documentExtension(fmt)}`; a.click();

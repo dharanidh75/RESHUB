@@ -31,6 +31,7 @@ class Report(BaseModel):
     sections: list[Section]
     references: dict[int, str]
     partial: bool
+    extractive: bool = False
 
     def as_text(self):
         lines = [self.mode.replace("-", " ").title()]
@@ -42,3 +43,17 @@ class Report(BaseModel):
         lines.extend(["", "References"])
         lines.extend(f"[{i}] {label}" for i, label in self.references.items())
         return "\n".join(lines)
+
+
+class ExportPoint(StrictModel):
+    text: Line
+    source: int = Field(ge=1)
+
+
+class ExportSection(StrictModel):
+    heading: Line = Field(max_length=65)
+    findings: list[ExportPoint] = Field(min_length=1, max_length=4)
+
+
+class ExportOutline(StrictModel):
+    sections: list[ExportSection] = Field(min_length=1, max_length=6)

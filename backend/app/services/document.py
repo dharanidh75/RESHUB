@@ -8,6 +8,7 @@ from app.integrations.providers import collection_for as project_collection, com
 from app.rag.evidence import active_filter
 from app.repositories.document import inputs
 from app.schemas.model_json import unwrap_json
+from app.services.export import export_report
 from app.services.extracts import extract_report, highlights
 from app.schemas.document import Outline, Report
 from app.services.folder import FolderService, MissingFolder
@@ -116,13 +117,16 @@ class ReportBuilder:
 
 
 def prepare_document(db, owner, folder_id, mode="detailed", collection_for=project_collection,
-                     complete=completion, model=MODEL):
+                     complete=completion, model=MODEL, *, fmt=None):
     folders = FolderService(db, owner)
     try:
         folders.get(folder_id)
         sources, labels, partial = evidence(db, owner, folder_id, collection_for, compare=mode == "comparative")
         if not sources:
             raise ServiceError(422, "Add notes or wait for searchable resources first.")
+        if fmt:
+            report = export_report(sources, labels, partial, mode, fmt, complete, model)
+            return folders.get(folder_id), report
         if mode == "quick" and len(sources) > GROUP:
             # Keep one representative passage per document in a single model request.
             chosen = list(highlights(sources, labels))[:GROUP]

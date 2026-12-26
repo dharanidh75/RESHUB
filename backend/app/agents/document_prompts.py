@@ -21,3 +21,17 @@ Use 1-6 sections, headings up to 65 characters and 1-4 findings per section.
 Each text and quote must be a single line of at most 180 characters. Use an integer
 source ID and a verbatim supporting quote for every finding. No extra fields.
 Never cite the project name as evidence. Omit unsupported topics."""
+
+EXPORT_FORMATS = {
+    "docx": "Write a study guide in connected explanatory paragraphs. Explain why and how, with examples.",
+    "pdf": "Write a research brief. Lead with key takeaways, then explain evidence, implications and limits.",
+    "ppt": "Design a teaching presentation. Give each slide a focused heading and concise points under 110 characters.",
+    "spreadsheet": "Build a searchable evidence matrix. Group rows by topic, with one precise observation per row.",
+}
+EXPORT_SYSTEM = SUMMARY_SYSTEM + """
+Return only JSON: {"sections":[{"heading":"Topic","findings":[{"text":"Explanation","source":1}]}]}.
+Use only the supplied numbered passages as evidence. For each point use the integer ID of
+the passage supporting it. The server attaches the exact quote. Do not copy IDs into prose.
+Use concise headings (65 characters max), plain text and no newlines in fields.
+Avoid author credits, links, repeated points and administrative details. Never invent details.
+For exam notes, include recall questions and their answers with the relevant definitions."""
