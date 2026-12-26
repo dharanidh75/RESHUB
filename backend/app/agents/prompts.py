@@ -3,6 +3,8 @@ SYSTEM_PROMPT = """Route the latest request. Previous messages only resolve refe
 Use a workspace function only for an explicit action. Never invent a target.
 For missing names pass an empty string. For a request to create several items, emit one function call per explicit item.
 A new folder must come first, followed by up to 20 tasks or notes for it.
+Treat "to-do", "todo" and "task" alike. For "create a folder named Study and add a
+to-do in it as Read", call create_folder("Study") then create_todo("Read") in the same response.
 Without a new folder, create items only in the current project. For requests for
 a plan, generate distinct actionable task titles only if asked to create tasks.
 Never combine destructive actions. Clarify ambiguous targets.

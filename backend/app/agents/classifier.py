@@ -5,6 +5,7 @@ Handles intent classification, routing, and tool call extraction.
 """
 
 import json
+import re
 from app.core.settings import MODEL
 from app.integrations.providers import AssistantProviders
 from app.agents.prompts import SYSTEM_PROMPT, TOOL_DESCRIPTIONS
@@ -43,6 +44,19 @@ def tool_schema(name, arg):
 TOOLS = [tool_schema(name, arg) for name, arg in TOOL_REQUIRED_ARG.items()]
 
 
+# Only bypass the model for explicit commands with two unambiguous names.
+_FOLDER_TASK = re.compile(
+    r"(?:please\s+)?(?:create|make)\s+(?:an?\s+)?folder\s+(?:(?:named|called)\s+)?"
+    r"(?P<folder>[\w-]+)\s+and\s+(?:then\s+)?(?:create|add)\s+(?:an?\s+)?"
+    r"(?:to[- ]?do|task)\s+(?:in\s+(?:it|that|there)(?:\s+folder)?\s+)?"
+    r"(?:as|named|called)\s+(?P<task>[\w-]+)[.!]?", re.I,
+)
+_FOLDER_WITH_TASKS = re.compile(
+    r"\b(?:create|make)\s+(?:an?\s+)?(?:new\s+)?folder\b.*?"
+    r"\b(?:and|with|then)\b.*?\b(?:tasks?|to[- ]?dos?)\b", re.I | re.S,
+)
+
+
 def classify_and_route(state: dict) -> dict:
     def route(intent, answer="", tool=None, arg=None, args=None):
         return {**state, "intent": intent, "pending_tool": tool, "pending_arg": arg,
@@ -50,6 +64,20 @@ def classify_and_route(state: dict) -> dict:
 
     if _is_greeting(state["user_message"]):
         return route("greeting", "Hi! How can I help with your research?")
+
+    text = state["user_message"].strip()
+    compound = _FOLDER_WITH_TASKS.search(text)
+    incomplete = route("pending", "Please confirm the folder name and task titles. Nothing was created.")
+    match = _FOLDER_TASK.fullmatch(text)
+    if match:
+        try:
+            batch = CreateBatch(actions=[
+                {"kind": "create_folder", "name": match["folder"]},
+                {"kind": "create_todo", "name": match["task"]},
+            ])
+        except ValidationError:
+            return incomplete
+        return route("tool_call", tool="create_batch", args=batch.model_dump())
 
     providers = state.get("providers") or AssistantProviders()
     msg = providers.complete(
@@ -78,7 +106,12 @@ def classify_and_route(state: dict) -> dict:
                 batch = CreateBatch(actions=actions)
             except ValidationError:
                 return clarify
+            if compound and (batch.actions[0].kind != "create_folder" or
+                             not any(a.kind == "create_todo" for a in batch.actions)):
+                return incomplete
             return route("tool_call", tool="create_batch", args=batch.model_dump())
+        if compound:
+            return incomplete
         call = msg.tool_calls[0].function
         if call.name not in TOOL_REQUIRED_ARG:
             return clarify

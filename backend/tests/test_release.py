@@ -29,6 +29,27 @@ class IntegrationTests(TestCase):
         self.db.add_all([User(id=i, username=str(i), email=f"{i}@example.org") for i in (1, 2)])
         self.db.commit()
 
+    def test_named_folder_and_todo(self):
+        provider = Mock()
+        result = run_graph("create an folder named Dh and create an to-do in that as vada",
+                           "u", "JD", self.db, 1, "s", providers=provider)
+        provider.complete.assert_not_called()
+        folder = self.db.query(Folder).one()
+        task = self.db.query(Task).one()
+        self.assertEqual((folder.name, folder.user_id), ("Dh", 1))
+        self.assertEqual((task.text, task.folder_id), ("vada", folder.id))
+        self.assertEqual(result["agent_result"]["folder_id"], folder.id)
+
+    def test_partial_folder_call_does_not_write(self):
+        call = SimpleNamespace(function=SimpleNamespace(
+            name="create_folder", arguments='{"folder_name":"Lab work"}'))
+        provider = Mock()
+        provider.complete.return_value.choices = [SimpleNamespace(message=SimpleNamespace(tool_calls=[call]))]
+        run_graph("Create a folder named Lab work and add a task to collect samples",
+                  "u", "JD", self.db, 1, "s", providers=provider)
+        self.assertEqual(self.db.query(Folder).count(), 0)
+        self.assertEqual(self.db.query(Task).count(), 0)
+
     def test_folder_and_ten_tasks(self):
         def call(name, **kwargs):
             return SimpleNamespace(function=SimpleNamespace(name=name, arguments=json.dumps(kwargs)))
