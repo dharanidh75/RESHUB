@@ -529,7 +529,7 @@ function ProjectFolder() {
           }
         },
         (res) => {
-          if (res.saved === false) window.alert("Reply received, but chat history was not saved.");
+          if (res.intent !== "error" && res.saved === false) window.alert("Reply received, but chat history was not saved.");
           setChatLoading(false);
           setLoadingStatus("");
           setMessages((p) => {

@@ -34,16 +34,19 @@ def evidence(db, owner, folder_id, collection_for):
         add(f"Note {key} · {title}", body or title)
     names = {f.id: f.filename for f in files[:LIMIT] if f.indexed}
     if names:
-        data = collection_for(folder_id).get(where=active_filter(names), limit=25,
-                                              include=["documents", "metadatas"])
-        seen = set()
-        rows = list(zip(data.get("documents") or [], data.get("metadatas") or []))
-        for text, meta in rows[:24]:
-            key = meta.get("resource_id")
-            if key in names and text.strip():
-                seen.add(key)
-                add(f"{names[key]} · chunk {meta.get('chunk', '?')}", text)
-        partial |= len(rows) > 24 or seen != set(names)
+        collection = collection_for(folder_id)
+        # Share the excerpt budget so a large first file cannot crowd out the rest.
+        quota = 24 // len(names)
+        for key, name in names.items():
+            data = collection.get(where=active_filter([key]), limit=quota + 1,
+                                  include=["documents", "metadatas"])
+            rows = list(zip(data.get("documents") or [], data.get("metadatas") or []))
+            partial |= not rows or len(rows) > quota
+            for text, meta in rows[:quota]:
+                if not meta or meta.get("resource_id") != key or not text or not text.strip():
+                    partial = True
+                    continue
+                add(f"{name} · chunk {meta.get('chunk', '?')}", text)
     return sources, labels, partial
 
 

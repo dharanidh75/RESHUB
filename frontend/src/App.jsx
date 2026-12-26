@@ -884,7 +884,7 @@ function HomeChatbot({ folders, setFolders }) {
         },
         (res) => {
           setHistoryRevision(n => n + 1);
-          if (res.saved === false) window.alert("Reply received, but chat history was not saved.");
+          if (res.intent !== "error" && res.saved === false) window.alert("Reply received, but chat history was not saved.");
           setChatLoading(false);
           setMessages((p) => {
             const next = [...p];

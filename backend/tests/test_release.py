@@ -65,6 +65,65 @@ class IntegrationTests(TestCase):
         task = self.db.query(Task).one()
         self.assertEqual((folder.name, task.text, task.folder_id), ("chutney", "vada", folder.id))
 
+    def test_project_summary_from_chat(self):
+        from app.models import Resource
+        from app.agents.classifier import project_summary_mode
+
+        self.assertEqual(project_summary_mode("Generate a quick summary."), "quick")
+        self.assertIsNone(project_summary_mode("Summarize just attention.pdf"))
+        self.assertIsNone(project_summary_mode("Do not generate a summary"))
+        self.db.add(Folder(id=1, user_id=1, name="Research"))
+        for key in range(1, 4):
+            self.db.add(Resource(id=key, folder_id=1, filename=f"{key}.pdf",
+                                 filepath="example", indexed=True))
+        self.db.commit()
+        provider = Mock()
+
+        def chunks(where, limit, include):
+            key, = where["resource_id"]["$in"]
+            count = limit if key == 3 else 1
+            return {"documents": [f"Evidence {key}"] * count,
+                    "metadatas": [{"resource_id": key, "chunk": i} for i in range(count)]}
+
+        provider.collection.return_value.get.side_effect = chunks
+        content = json.dumps({"sections": [{"heading": "Results", "findings": [
+            {"text": "Finding", "source": index, "quote": f"Evidence {key}"}
+            for index, key in [(1, 3), (9, 2), (10, 1)]]}]})
+        provider.complete.return_value.choices = [SimpleNamespace(message=SimpleNamespace(content=content))]
+        body = SimpleNamespace(session_id=None, message=(
+            "iv'e uploaded 3 files, you are asked to give a summary on them"))
+
+        async def stream():
+            return [event async for event in events(
+                self.db.get_bind(), partial(run_graph, providers=provider),
+                {"unique_id": "u", "username": "JD", "id": 1}, 1, body, Mock())]
+
+        metadata = asyncio.run(stream())[-1]
+        self.assertTrue(metadata["saved"])
+        self.assertTrue(metadata["summary_saved"])
+        self.assertEqual(provider.complete.call_count, 1)
+        self.assertEqual(provider.collection.return_value.get.call_count, 3)
+        note = self.db.query(Note).one()
+        for key in range(1, 4):
+            self.assertIn(f"{key}.pdf", note.content)
+
+    def test_json_provider_rejection(self):
+        import httpx
+        from groq import BadRequestError
+        from app.integrations.providers import completion
+
+        response = httpx.Response(400, request=httpx.Request("POST", "https://example.org"))
+        failure = BadRequestError("unsupported response_format", response=response, body={})
+        with patch("groq.Groq") as client:
+            create = client.return_value.__enter__.return_value.chat.completions.create
+            create.side_effect = [failure, "retry"]
+            self.assertEqual(completion(response_format={"type": "json_object"}), "retry")
+            self.assertNotIn("response_format", create.call_args.kwargs)
+            create.side_effect = failure
+            with self.assertRaises(BadRequestError):
+                completion(tools=[])
+            self.assertEqual(create.call_count, 3)
+
     def test_named_folder_and_todo(self):
         provider = Mock()
         provider.complete.return_value = self.response("create_batch", actions=[

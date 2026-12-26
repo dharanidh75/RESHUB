@@ -83,6 +83,26 @@ _FOLDER_WITH_TASKS = re.compile(
 )
 
 
+# Only unambiguous whole-project requests can skip model-based intent selection.
+_SUMMARY = re.compile(
+    r"(?:(?:i(?:'ve|v'e| have) uploaded \d+ (?:files|pdfs|documents)[,.]? )?"
+    r"(?:you are asked to |can you |could you )?(?:please )?)"
+    r"(?:(?:generate|create|give|write|provide|make|show)(?: me)? )?"
+    r"(?:a |an |the )?(?:(?P<mode>quick|brief|detailed|technical|literature review|"
+    r"comparative|research gap|progress report|exam note) )?"
+    r"(?:summary(?: (?:of|on|for))?|summari[sz]e)"
+    r"(?: (?:them|these|everything|(?:(?:all|the|my|these|this|uploaded|\d+) )*"
+    r"(?:files|pdfs|documents|resources|project|folder)))?[.!?]*", re.I,
+)
+
+
+def project_summary_mode(text):
+    match = _SUMMARY.fullmatch(" ".join(text.lower().replace("’", "'").split()))
+    if match:
+        mode = match["mode"] or "detailed"
+        return "quick" if mode == "brief" else mode.replace(" ", "-")
+
+
 def classify_and_route(state: dict) -> dict:
     def route(intent, answer="", tool=None, arg=None, args=None):
         return {**state, "intent": intent, "pending_tool": tool, "pending_arg": arg,
@@ -92,6 +112,10 @@ def classify_and_route(state: dict) -> dict:
         return route("greeting", "Hi! How can I help with your research?")
 
     text = state["user_message"].strip()
+    if state.get("folder_id") is not None:
+        mode = project_summary_mode(text)
+        if mode:
+            return route("tool_call", tool="generate_summary", args={"mode": mode})
     compound = _FOLDER_WITH_TASKS.search(text)
     incomplete = route("pending", "Please confirm the folder name and task titles. Nothing was created.")
     providers = state.get("providers") or AssistantProviders()
