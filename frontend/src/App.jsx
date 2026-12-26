@@ -904,7 +904,7 @@ function HomeChatbot({ folders, setFolders }) {
           if (res.intent === "navigate_folder" && res.folder_id) {
             setTimeout(() => navigate(`/project_folder/${res.folder_id}`), 800);
           }
-          if (res.intent === "folder_agent" || res.intent === "tool_call") {
+          if (["folder_agent", "tool_call", "workspace_batch"].includes(res.intent)) {
             api.getFolders().then(setFolders).catch(() => { });
           }
         }

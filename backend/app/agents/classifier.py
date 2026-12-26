@@ -44,13 +44,36 @@ def tool_schema(name, arg):
 TOOLS = [tool_schema(name, arg) for name, arg in TOOL_REQUIRED_ARG.items()]
 
 
-# Only bypass the model for explicit commands with two unambiguous names.
-_FOLDER_TASK = re.compile(
-    r"(?:please\s+)?(?:create|make)\s+(?:an?\s+)?folder\s+(?:(?:named|called)\s+)?"
-    r"(?P<folder>[\w-]+)\s+and\s+(?:then\s+)?(?:create|add)\s+(?:an?\s+)?"
-    r"(?:to[- ]?do|task)\s+(?:in\s+(?:it|that|there)(?:\s+folder)?\s+)?"
-    r"(?:as|named|called)\s+(?P<task>[\w-]+)[.!]?", re.I,
-)
+def batch_tool():
+    # Inline the item schema for providers that cannot resolve local JSON references.
+    schema = CreateBatch.model_json_schema()
+    schema["properties"]["actions"]["items"] = schema.pop("$defs")["Creation"]
+    return {"type": "function", "function": {
+        "name": "create_batch", "description": TOOL_DESCRIPTIONS["create_batch"],
+        "parameters": schema,
+    }}
+
+
+BATCH_TOOL = batch_tool()
+TOOLS.append(BATCH_TOOL)
+
+
+def parse_creations(calls):
+    if len(calls) == 1 and calls[0].function.name == "create_batch":
+        return CreateBatch.model_validate_json(calls[0].function.arguments)
+    actions = []
+    for entry in calls:
+        call = entry.function
+        if call.name not in {"create_folder", "create_note", "create_todo"}:
+            raise ValueError("Only creations can be grouped")
+        key = TOOL_REQUIRED_ARG[call.name]
+        args = json.loads(call.arguments)
+        if not isinstance(args, dict) or set(args) != {key}:
+            raise ValueError("Invalid creation arguments")
+        actions.append({"kind": call.name, "name": args[key]})
+    return CreateBatch(actions=actions)
+
+
 _FOLDER_WITH_TASKS = re.compile(
     r"\b(?:create|make)\s+(?:an?\s+)?(?:new\s+)?folder\b.*?"
     r"\b(?:and|with|then)\b.*?\b(?:tasks?|to[- ]?dos?)\b", re.I | re.S,
@@ -68,50 +91,34 @@ def classify_and_route(state: dict) -> dict:
     text = state["user_message"].strip()
     compound = _FOLDER_WITH_TASKS.search(text)
     incomplete = route("pending", "Please confirm the folder name and task titles. Nothing was created.")
-    match = _FOLDER_TASK.fullmatch(text)
-    if match:
-        try:
-            batch = CreateBatch(actions=[
-                {"kind": "create_folder", "name": match["folder"]},
-                {"kind": "create_todo", "name": match["task"]},
-            ])
-        except ValidationError:
-            return incomplete
-        return route("tool_call", tool="create_batch", args=batch.model_dump())
-
     providers = state.get("providers") or AssistantProviders()
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}, *state["messages"][-5:]]
     msg = providers.complete(
         model=MODEL, tools=TOOLS, tool_choice="auto", temperature=0, max_tokens=1600,
-        messages=[{"role": "system", "content": SYSTEM_PROMPT}, *state["messages"][-5:]],
+        messages=messages,
     ).choices[0].message
     clarify = route("pending", "Please specify one action and its target.")
     if msg.tool_calls:
-        if len(msg.tool_calls) != 1:
-            if len(msg.tool_calls) > 21:
+        calls = msg.tool_calls
+        if compound and len(calls) == 1 and calls[0].function.name in {"create_folder", "create_todo"}:
+            # Retry planning once before any mutation, even on single-call models.
+            calls = providers.complete(
+                model=MODEL, tools=[BATCH_TOOL], tool_choice="auto", temperature=0,
+                max_tokens=1600, messages=messages,
+            ).choices[0].message.tool_calls
+            if not calls:
+                return incomplete
+        if compound or len(calls) != 1 or calls[0].function.name == "create_batch":
+            if len(calls) > 21:
                 return clarify
-            actions = []
-            for entry in msg.tool_calls:
-                call = entry.function
-                if call.name not in {"create_folder", "create_note", "create_todo"}:
-                    return route("pending", "Only creations can be grouped. Nothing was changed.")
-                key = TOOL_REQUIRED_ARG[call.name]
-                try:
-                    args = json.loads(call.arguments)
-                except (TypeError, ValueError):
-                    return clarify
-                if not isinstance(args, dict) or set(args) != {key}:
-                    return clarify
-                actions.append({"kind": call.name, "name": args[key]})
             try:
-                batch = CreateBatch(actions=actions)
-            except ValidationError:
-                return clarify
+                batch = parse_creations(calls)
+            except (TypeError, ValueError):
+                return incomplete if compound else clarify
             if compound and (batch.actions[0].kind != "create_folder" or
                              not any(a.kind == "create_todo" for a in batch.actions)):
                 return incomplete
             return route("tool_call", tool="create_batch", args=batch.model_dump())
-        if compound:
-            return incomplete
         call = msg.tool_calls[0].function
         if call.name not in TOOL_REQUIRED_ARG:
             return clarify

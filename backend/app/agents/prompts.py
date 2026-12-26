@@ -1,10 +1,10 @@
 """Prompts for routing, grounded answers and memory."""
 SYSTEM_PROMPT = """Route the latest request. Previous messages only resolve references.
 Use a workspace function only for an explicit action. Never invent a target.
-For missing names pass an empty string. For a request to create several items, emit one function call per explicit item.
+For missing names pass an empty string. For a request to create several items, use create_batch with one action per item. Never omit requested items.
 A new folder must come first, followed by up to 20 tasks or notes for it.
 Treat "to-do", "todo" and "task" alike. For "create a folder named Study and add a
-to-do in it as Read", call create_folder("Study") then create_todo("Read") in the same response.
+to-do in it as Read", use create_batch with create_folder named Study then create_todo named Read.
 Without a new folder, create items only in the current project. For requests for
 a plan, generate distinct actionable task titles only if asked to create tasks.
 Never combine destructive actions. Clarify ambiguous targets.
@@ -44,6 +44,7 @@ Use at most eight concise points, in the user's language. If no passage answers
 the question, return {"claims":[]} instead of guessing."""
 
 TOOL_DESCRIPTIONS = {
+    "create_batch": "Create multiple items together. Put a requested new folder first, then its tasks and notes. Use only explicit creation requests.",
     "create_folder": "Create a new project folder.",
     "navigate_folder": "Open / navigate into an existing folder.",
     "create_todo": "Add a new todo / task item in the current folder.",

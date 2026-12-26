@@ -1,5 +1,8 @@
 """Offline integration checks with isolated SQL and vector storage."""
+import asyncio
 import json
+from functools import partial
+from app.services.chat import events
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
@@ -29,11 +32,48 @@ class IntegrationTests(TestCase):
         self.db.add_all([User(id=i, username=str(i), email=f"{i}@example.org") for i in (1, 2)])
         self.db.commit()
 
+    @staticmethod
+    def response(tool, **args):
+        call = SimpleNamespace(function=SimpleNamespace(name=tool, arguments=json.dumps(args)))
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(tool_calls=[call]))])
+
+    def test_sidebar_replans_single_call_before_writing(self):
+        provider = Mock()
+        provider.complete.side_effect = [
+            self.response("create_folder", folder_name="chutney"),
+            self.response("create_batch", actions=[
+                {"kind": "create_folder", "name": "chutney"},
+                {"kind": "create_todo", "name": "vada"},
+            ]),
+        ]
+        body = SimpleNamespace(session_id=None, message=(
+            "hey man, create an folder named chutney and create an todo "
+            "inside that folder named as vada"))
+
+        async def stream():
+            return [event async for event in events(
+                self.db.get_bind(), partial(run_graph, providers=provider),
+                {"unique_id": "u", "username": "JD", "id": 1}, None, body, Mock())]
+
+        metadata = asyncio.run(stream())[-1]
+        self.assertEqual(metadata["intent"], "workspace_batch")
+        self.assertTrue(metadata["saved"])
+        self.assertEqual(provider.complete.call_count, 2)
+        tools = provider.complete.call_args.kwargs["tools"]
+        self.assertEqual([t["function"]["name"] for t in tools], ["create_batch"])
+        folder = self.db.query(Folder).one()
+        task = self.db.query(Task).one()
+        self.assertEqual((folder.name, task.text, task.folder_id), ("chutney", "vada", folder.id))
+
     def test_named_folder_and_todo(self):
         provider = Mock()
+        provider.complete.return_value = self.response("create_batch", actions=[
+            {"kind": "create_folder", "name": "Dh"},
+            {"kind": "create_todo", "name": "vada"},
+        ])
         result = run_graph("create an folder named Dh and create an to-do in that as vada",
                            "u", "JD", self.db, 1, "s", providers=provider)
-        provider.complete.assert_not_called()
+        provider.complete.assert_called_once()
         folder = self.db.query(Folder).one()
         task = self.db.query(Task).one()
         self.assertEqual((folder.name, folder.user_id), ("Dh", 1))

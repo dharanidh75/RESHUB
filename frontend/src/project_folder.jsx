@@ -546,11 +546,10 @@ function ProjectFolder() {
             return next;
           });
 
-          if (res.summary_saved) {
+          if (res.summary_saved || ["notes_agent", "workspace_batch"].includes(res.intent)) {
             api.getNotes(folderId).then(setNotes).catch(console.error);
           }
-          if (res.intent === "task_agent") api.getTasks(folderId).then(setTasks).catch(console.error);
-          if (res.intent === "notes_agent") api.getNotes(folderId).then(setNotes).catch(console.error);
+          if (["task_agent", "workspace_batch"].includes(res.intent)) api.getTasks(folderId).then(setTasks).catch(console.error);
 
           // Refetch history to update the sidebar with the new session_title
           setHistoryRevision(n => n + 1);
