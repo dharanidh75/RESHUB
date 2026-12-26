@@ -3,7 +3,7 @@ import { api } from "./api";
 
 const pageSize = 20;
 
-export default function HistoryList({ folderId, active, deleting, onLoad, onDelete, revision }) {
+export default function HistoryList({ folderId, active, deleting, onLoad, onDelete, revision, locked }) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState([]);
   const [more, setMore] = useState(false);
@@ -69,12 +69,12 @@ export default function HistoryList({ folderId, active, deleting, onLoad, onDele
         const sid = row.session_id;
         const title = row.session_title || row.preview || "Conversation";
         return <div key={sid} className={`history-card${sid === active ? " active" : ""}`}>
-          <button type="button" className="history-card-title" disabled={!!deleting}
+          <button type="button" aria-current={active === sid ? "true" : undefined} className="history-card-title" disabled={locked || !!deleting}
             style={{ background: "none", border: 0, textAlign: "left", color: "inherit", cursor: "pointer" }}
             onClick={() => onLoad(row)} title={title}>{title}</button>
           <button type="button" title="Rename" aria-label={`Rename ${title}`} onClick={() => edit(row, title)}>✎</button>
           <button type="button" title="View or clear memory" aria-label={`Memory for ${title}`} onClick={() => inspect(row)}>ⓘ</button>
-          <button type="button" title="Delete" aria-label={`Delete ${title}`} disabled={!!deleting}
+          <button type="button" title="Delete" aria-label={`Delete ${title}`} disabled={locked || !!deleting}
             onClick={e => onDelete(e, sid)}>×</button>
         </div>;
       })}

@@ -1,15 +1,14 @@
+import HomeChatbot from "./HomeChatbot";
 import CalendarPanel from "./CalendarPanel";
-import PlanPanel from "./PlanPanel";
-import HistoryList from "./HistoryList";
-import { lazy, Suspense, useState, useEffect, useRef, useCallback } from "react";
+import { lazy, Suspense, useState, useEffect, useCallback } from "react";
 import { motion as Motion, AnimatePresence } from "framer-motion";
-import { Route, Routes, Link, useNavigate, Navigate, useLocation } from "react-router-dom";
+import { Route, Routes, Link, Navigate, useLocation } from "react-router-dom";
 import Profile from "./profile";
 import ProjectFolder from "./project_folder";
 import Auth from "./auth";
 import trash_b from "./assets/trash_bin.png";
 import { api } from "./api";
-import { v4 as uuidv4 } from "uuid";
+import "./workspace.css";
 import "./App.css";
 import "./loading.css";
 
@@ -110,23 +109,6 @@ function ConfirmModal({ title, message, confirmLabel = "Delete", expectedText, o
           </button>
         </div>
       </div>
-    </div>
-  );
-}
-
-/* ── ConfirmBox (legacy export — kept for project_folder.jsx import) ────────── */
-export function ConfirmBox({ question, options, onSelect, onCancel }) {
-  return (
-    <div className="confirm-box">
-      <p className="confirm-question">{question}</p>
-      <div className="confirm-options">
-        {options.map((opt) => (
-          <button key={opt.value} className="confirm-option-btn" onClick={() => onSelect(opt)}>
-            {opt.label}
-          </button>
-        ))}
-      </div>
-      {onCancel && <button className="confirm-cancel" onClick={onCancel}>Cancel</button>}
     </div>
   );
 }
@@ -316,6 +298,8 @@ function Home() {
   const [folders, setFolders] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [attempt, retry] = useState(0);
   const [showModal, setShowModal] = useState(false);
   const [showRenameModal, setShowRenameModal] = useState(false);
   const [folderName, setFolderName] = useState("");
@@ -341,7 +325,14 @@ function Home() {
   }, []);
 
   useEffect(() => {
-    api.getFolders().then(setFolders).catch(() => { }).finally(() => setLoading(false));
+    let active = true;
+    api.getFolders().then(rows => { if (active) setFolders(rows); })
+      .catch(err => { if (active) setLoadError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [attempt]);
+
+  useEffect(() => {
     api.getProfile().then(setProfile).catch(() => { });
   }, []);
 
@@ -557,7 +548,10 @@ function Home() {
                   <div className="skeleton skeleton-text" />
                 </div>
               ))}
-              {!loading && filtered.length === 0 && (
+              {loadError && <p role="alert" className="rh-error">{loadError} <button onClick={() => {
+                setLoadError(""); setLoading(true); retry(n => n + 1);
+              }}>Retry</button></p>}
+              {!loading && !loadError && filtered.length === 0 && (
                 <p style={{ padding: "10px", color: "#777", marginTop: 100, width: "100%", textAlign: "center" }}>
                   {search ? "No folders match." : viewMode === "archived" ? "No archived folders." : "No folders yet. Click NEW to create one!"}
                 </p>
@@ -733,306 +727,6 @@ function AnimatedFolder() {
         initial={{ rotateX: 0 }}
       />
     </Motion.div>
-  );
-}
-
-/* ── HomeChatbot ──────────────────────────────────────────────────────────── */
-function HomeChatbot({ folders, setFolders }) {
-  const navigate = useNavigate();
-
-  const [query, setQuery] = useState("");
-  const [messages, setMessages] = useState([{ role: "bot", text: "👋 Hi! I'm your ResHub assistant. Ask me to open a folder, add tasks, generate documents, or anything else." }]);
-  const [planGoal, setPlanGoal] = useState(null);
-  const [chatLoading, setChatLoading] = useState(false);
-  const [pendingTask, setPendingTask] = useState(null);
-  const [sessionId, setSessionId] = useState(uuidv4());
-  const [showHistory, setShowHistory] = useState(false);
-  const [historyRevision, setHistoryRevision] = useState(0);
-  const [deletingSession, setDeletingSession] = useState(null);
-
-  const toggleHistory = () => {
-    setShowHistory((p) => !p);
-  };
-
-  const historyRequest = useRef(0);
-  useEffect(() => () => { historyRequest.current++; }, []);
-
-  const newConversation = () => {
-    if (chatLoading) return;
-    historyRequest.current++;
-    setSessionId(uuidv4());
-    setMessages([{ role: "bot", text: "👋 Hi! I'm your ResHub assistant. Ask me to open a folder, add tasks, generate documents, or anything else." }]);
-    // Refresh history so the old convo appears
-    setHistoryRevision(n => n + 1);
-  };
-
-  const loadSession = async (s) => {
-    if (chatLoading) return;
-    const request = ++historyRequest.current;
-    try {
-      const messages = s.messages ?? await api.getChatSession(null, s.session_id);
-      if (request !== historyRequest.current) return;
-      setSessionId(s.session_id);
-      setMessages(messages.map(m => ({ role: m.role === "assistant" ? "bot" : m.role, text: m.text })));
-      setShowHistory(false);
-    } catch {
-      if (request === historyRequest.current) window.alert("Could not load conversation. Please retry.");
-    }
-  };
-
-  const deleteSession = async (e, sid) => {
-    e.stopPropagation();
-    if (chatLoading) return;
-    historyRequest.current++;
-    setDeletingSession(sid);
-    try {
-      await api.deleteGlobalSession(sid);
-      setHistoryRevision(n => n + 1);
-      if (sid === sessionId) newConversation();
-    } catch {
-      window.alert("Could not delete conversation. Please retry.");
-    } finally {
-      setDeletingSession(null);
-    }
-  };
-
-  const chatEndRef = useRef();
-  const textareaRef = useRef(null);
-
-
-
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
-
-  const handleFolderSelectForTask = async (opt) => {
-    const folderId = opt.value;
-    const taskText = pendingTask;
-    setPendingTask(null);
-    setMessages((p) => p.filter((m) => !m.isConfirm));
-    historyRequest.current++;
-    setChatLoading(true);
-    try {
-      await api.createTask(folderId, taskText);
-      const botMsg = { role: "bot", text: `✅ Task **${taskText}** added to **${opt.label}**!` };
-      setMessages((p) => [...p, botMsg]);
-    } catch (err) {
-      setMessages((p) => [...p, { role: "bot", text: "❌ " + err.message }]);
-    } finally { setChatLoading(false); }
-  };
-
-  const sendMessage = async () => {
-    const text = query.trim();
-    if (!text || chatLoading) return;
-    if (/^\/plan\b/i.test(text) || /\b(create|make|build|add|generate)\b.*\b(roadmap|\d+\s+(?:tasks|todos|to-dos))\b/is.test(text)) {
-      setPlanGoal(text.replace(/^\/plan\b/i, "").trim());
-      return;
-    }
-
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-    }
-
-    const userMsg = { role: "user", text };
-    setMessages((p) => [...p, userMsg]);
-    setQuery("");
-    historyRequest.current++;
-    setChatLoading(true);
-
-    try {
-      const taskKw = ["add task", "create task", "new task", "add todo", "create todo", "add to-do", "add a task"];
-      const msgLower = text.toLowerCase();
-
-      if (taskKw.some((k) => msgLower.includes(k))) {
-        let taskName = text;
-        for (const k of taskKw) {
-          taskName = taskName.replace(new RegExp(k, "i"), "").trim();
-        }
-        taskName = taskName.replace(/^(for|to|a|an|the)\s+/i, "").trim() || text;
-
-        setPendingTask(taskName);
-        const confirmMsg = {
-          role: "bot",
-          text: `Which project folder should I add **"${taskName}"** to?`,
-          isConfirm: true,
-          confirmOptions: folders.map((f) => ({ label: f.name, value: f.id })),
-        };
-        setMessages((p) => [...p, confirmMsg]);
-        setChatLoading(false);
-        return;
-      }
-
-      let started = false;
-      await api.globalChat(
-        text,
-        sessionId,
-        (chunk) => {
-          if (!started) {
-            started = true;
-            setChatLoading(false);
-            setMessages((p) => [...p, { role: "bot", text: chunk }]);
-          } else {
-            setMessages((p) => {
-              const next = [...p];
-              const last = next[next.length - 1];
-              if (last && last.role === "bot") {
-                next[next.length - 1] = { ...last, text: chunk };
-              }
-              return next;
-            });
-          }
-        },
-        (res) => {
-          setHistoryRevision(n => n + 1);
-          if (res.intent !== "error" && res.saved === false) window.alert("Reply received, but chat history was not saved.");
-          setChatLoading(false);
-          setMessages((p) => {
-            const next = [...p];
-            const last = next[next.length - 1];
-            if (last && last.role === "bot") {
-              next[next.length - 1] = { ...last, text: res.answer };
-              const updatedLast = next[next.length - 1];
-              if (res.intent === "document_agent" && res.doc_pending) {
-                updatedLast.isDocConfirm = true;
-                updatedLast.folderId = res.folder_id;
-                updatedLast.fmt = res.fmt;
-              }
-            }
-            return next;
-          });
-
-          if (res.intent === "navigate_folder" && res.folder_id) {
-            setTimeout(() => navigate(`/project_folder/${res.folder_id}`), 800);
-          }
-          if (["folder_agent", "tool_call", "workspace_batch"].includes(res.intent)) {
-            api.getFolders().then(setFolders).catch(() => { });
-          }
-        }
-      );
-    } catch (err) {
-      setMessages((p) => [...p, { role: "bot", text: "⚠️ " + err.message }]);
-      setChatLoading(false);
-    }
-  };
-
-  const handleDocDownload = async (folderId, fmt) => {
-    try {
-      setMessages((p) => [...p, { role: "bot", text: `⏳ Generating ${fmt.toUpperCase()}...` }]);
-      const blob = await api.downloadDocument(folderId, fmt);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = `document.${api.documentExtension(fmt)}`; a.click();
-      URL.revokeObjectURL(url);
-      setMessages((p) => [...p.slice(0, -1), { role: "bot", text: `✅ ${fmt.toUpperCase()} downloaded!` }]);
-    } catch (err) {
-      setMessages((p) => [...p.slice(0, -1), { role: "bot", text: "❌ " + err.message }]);
-    }
-  };
-
-  return (
-    <div className="chatbot-inner" style={{ position: "relative", display: "flex", flexDirection: "column", height: "100%" }}>
-      <div className="chatbot-topbar">
-        <div style={{ display: "flex", gap: 8 }}>
-          <button
-            className="chatbot-icon-btn"
-            onClick={toggleHistory}
-            title="Toggle History Sidebar"
-            style={{ fontSize: "20px", marginRight: "5px" }}
-          >
-            ☰
-          </button>
-          <span style={{ fontWeight: 500, fontSize: 19 }}>ResHub Assistant</span>
-        </div>
-      </div>
-      <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
-        {showHistory && (
-          <div className="history-sidebar">
-            <button className="history-new-btn" onClick={newConversation}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
-              New Chat
-            </button>
-            <HistoryList folderId={null} active={sessionId} deleting={deletingSession}
-                  revision={historyRevision} onLoad={loadSession} onDelete={deleteSession} />
-          </div>
-        )}
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-          <div className="chat-messages">
-            <AnimatePresence>
-              {messages.map((m, i) => (
-                <Motion.div
-                  key={i}
-                  className={`chat-bubble ${m.role}`}
-                  initial={{ opacity: 0, scale: 0.8, y: 10, originX: m.role === 'bot' ? 0 : 1 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  transition={{ type: "spring", stiffness: 200, damping: 15 }}
-                >
-                  <div className="bubble-text">{m.text}</div>
-                  {m.isConfirm && m.confirmOptions && (
-                    <ConfirmBox
-                      question="Select a folder:"
-                      options={m.confirmOptions}
-                      onSelect={handleFolderSelectForTask}
-                      onCancel={() => {
-                        setPendingTask(null);
-                        setMessages((p) => p.filter((_, j) => j !== i));
-                      }}
-                    />
-                  )}
-                  {m.isDocConfirm && (
-                    <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                      <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "pdf")}>📄 PDF</button>
-                      <button className="confirm-option-btn" onClick={() => handleDocDownload(m.folderId, "docx")}>📝 DOCX</button>
-                    </div>
-                  )}
-                </Motion.div>
-              ))}
-            </AnimatePresence>
-            {chatLoading && (
-              <div className="chat-bubble bot">
-                <div className="bubble-text">
-                  <div className="typing-dots"><span /><span /><span /></div>
-                </div>
-              </div>
-            )}
-            <div ref={chatEndRef} />
-          </div>
-          <button className="plan-open" disabled={chatLoading} onClick={() => setPlanGoal(query)}>Project plans</button>
-            {planGoal !== null && <PlanPanel initial={planGoal} onClose={() => setPlanGoal(null)}
-              onChange={() => api.getFolders().then(setFolders).catch(console.error)} />}
-            <div className="chat_input_wrapper">
-            <textarea
-              ref={textareaRef}
-              className="query_box"
-              placeholder="Open a folder, add tasks, generate documents..."
-              value={query}
-              rows={1}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                e.target.style.height = "auto";
-                e.target.style.height = Math.min(e.target.scrollHeight, 140) + "px";
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  sendMessage();
-                }
-              }}
-            />
-            <div className="chat_toolbar">
-              <div />
-              <button className="send_btnf" onClick={sendMessage} disabled={chatLoading || !query.trim()}>
-                {chatLoading ? "..." : ""}
-                {!chatLoading && (
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="12" y1="19" x2="12" y2="5" /><polyline points="5 12 12 5 19 12" />
-                  </svg>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }
 

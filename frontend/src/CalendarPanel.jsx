@@ -68,7 +68,11 @@ export default function CalendarPanel({ folderId = null, tasks = [], onRefresh }
   const [error, setError] = useState("");
   const [start, end] = range(date, mode);
   const from = start.toISOString(), to = end.toISOString();
-  const selected = dayRows(rows, date);
+  const [loaded, setLoaded] = useState("");
+  const rangeKey = [from, to, folderId, revision].join("/");
+  const loading = loaded !== rangeKey;
+  const visible = loading ? [] : rows;
+  const selected = dayRows(visible, date);
 
   useEffect(() => {
     let active = true;
@@ -83,10 +87,10 @@ export default function CalendarPanel({ folderId = null, tasks = [], onRefresh }
     if (!open) return;
     let active = true;
     api.calendar(from, to, folderId).then(data => {
-      if (active) { setRows(data); setError(""); }
-    }).catch(err => { if (active) { setRows([]); setError(err.message); } });
+      if (active) { setLoaded(rangeKey); setRows(data); setError(""); }
+    }).catch(err => { if (active) { setLoaded(rangeKey); setRows([]); setError(err.message); } });
     return () => { active = false; };
-  }, [open, from, to, folderId, revision]);
+  }, [open, from, to, folderId, revision, rangeKey]);
 
   function shift(n) {
     setDate(mode === "Month" ? new Date(date.getFullYear(), date.getMonth()+n, 1)
@@ -116,23 +120,24 @@ export default function CalendarPanel({ folderId = null, tasks = [], onRefresh }
       {editing ? <Booking task={editing} folderId={editing.folder_id || folderId}
         close={() => edit(null)} refresh={refresh} /> : <>
         <div className="calendar-controls">
-          {["Day","Week","Month"].map(v => <button key={v} className={v===mode ? "selected" : ""}
+          {["Day","Week","Month"].map(v => <button key={v} aria-pressed={v === mode} className={v===mode ? "selected" : ""}
             onClick={() => setMode(v)}>{v}</button>)}
           <button onClick={() => setDate(new Date())}>Today</button>
           <button aria-label="Previous" onClick={() => shift(-1)}>‹</button>
-          <input type="date" value={localInput(date).slice(0,10)} onChange={e => {
+          <input aria-label="Calendar date" type="date" value={localInput(date).slice(0,10)} onChange={e => {
             if (e.target.value) setDate(new Date(e.target.value+"T12:00"));
           }} />
           <button aria-label="Next" onClick={() => shift(1)}>›</button>
         </div>
         <p>{deviceZone} · {folderId ? "Current project" : "All projects"}</p>
-        {error && <p role="alert">{error}</p>}
+        {loading && <p role="status">Loading schedule…</p>}
+        {!loading && error && <p role="alert">{error} <button className="rh-retry" onClick={refresh}>Retry</button></p>}
         {mode !== "Day" && <div className="calendar-grid">
           {["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(label => <strong key={label}>{label}</strong>)}
           {Array.from({length:mode==="Month"?42:7}, (_,i) => {
             const d = move(start, i);
-            const count = dayRows(rows,d).length;
-            return <button key={i} onClick={() => setDate(d)} aria-label={d.toDateString()}
+            const count = dayRows(visible,d).length;
+            return <button key={i} onClick={() => setDate(d)} aria-label={d.toDateString() + ", " + count + " scheduled"} aria-pressed={d.toDateString() === date.toDateString()}
               className={d.toDateString()===date.toDateString()?"selected":d.getMonth()!==date.getMonth()?"muted":""}>
               {d.getDate()}<small>{count || "·"}</small></button>;
           })}
@@ -142,7 +147,7 @@ export default function CalendarPanel({ folderId = null, tasks = [], onRefresh }
           <option value="">Schedule a task…</option>
           {tasks.filter(t => !t.completed).map(t => <option value={t.id} key={t.id}>{t.text}</option>)}
         </select>}
-        {!selected.length && <p>No dates for this day.</p>}
+        {!loading && !error && !selected.length && <p>No dates for this day.</p>}
         {selected.map(t => <button className="calendar-row" key={t.id} disabled={t.completed}
           onClick={() => edit(t)}>
           <strong>{t.start && time(t.start)+" – "}{time(t.end)} · {t.kind} {t.completed && "✓"}</strong>

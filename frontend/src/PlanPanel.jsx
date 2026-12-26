@@ -118,8 +118,8 @@ export default function PlanPanel({ initial, folderId = null, onClose, onChange 
     </> : <>
       <p>{plan.goal}</p>
       <div role="status">{plan.state} · {plan.position} of {plan.steps.length} steps complete</div>
-      <progress max={plan.steps.length} value={plan.position} />
-      <ol>{plan.steps.map((step, i) => <li key={i} className={i < plan.position ? "complete" : ""}>
+      <progress aria-label="Plan progress" max={plan.steps.length} value={plan.position} />
+      <ol>{plan.steps.map((step, i) => <li key={i} aria-current={i === plan.position && !finished ? "step" : undefined} className={i < plan.position ? "complete" : ""}>
         {i < plan.position && "✓ "}<Step step={step} /></li>)}</ol>
       {plan.failure && <p role="alert">{plan.failure}</p>}
       {!finished && <>

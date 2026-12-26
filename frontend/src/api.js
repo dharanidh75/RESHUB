@@ -1,3 +1,4 @@
+import { readChatStream } from "./chatStream";
 import { auth } from "./firebase";
 
 const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
@@ -15,7 +16,7 @@ export function isLoggedIn() {
 
 function redirectToAuth() { window.location.replace("/auth"); }
 
-async function request(method, path, body = null, isFormData = false, asBlob = false) {
+async function authenticated(method, path, body, isFormData, signal) {
   const token = await getToken();
   if (!token) { redirectToAuth(); throw new Error("Not authenticated"); }
 
@@ -24,7 +25,7 @@ async function request(method, path, body = null, isFormData = false, asBlob = f
   if (body && !isFormData) headers["Content-Type"] = "application/json";
 
   const res = await fetch(BASE + path, {
-    method,
+    method, signal,
     headers,
     body: isFormData ? body : body ? JSON.stringify(body) : undefined,
   });
@@ -34,72 +35,17 @@ async function request(method, path, body = null, isFormData = false, asBlob = f
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(Array.isArray(err.detail) ? err.detail.map(item => item.msg).join(". ") : err.detail || "Request failed");
   }
+  return res;
+}
+
+async function request(method, path, body = null, isFormData = false, asBlob = false) {
+  const res = await authenticated(method, path, body, isFormData);
   return asBlob ? res.blob() : res.json();
 }
 
-async function requestBlob(path, method = "GET") {
-  const token = await getToken();
-  const res = await fetch(BASE + path, {
-    method,
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) throw new Error("Download failed");
-  return res.blob();
-}
-
-async function requestStream(method, path, body, onChunk, onMetadata, onStatus) {
-  const token = await getToken();
-  const headers = {
-    "Content-Type": "application/json",
-  };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-
-  const res = await fetch(BASE + path, {
-    method,
-    headers,
-    body: JSON.stringify(body),
-  });
-
-  if (res.status === 401) { redirectToAuth(); throw new Error("Session expired."); }
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || "Request failed");
-  }
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder("utf-8");
-  let buffer = "";
-  let answer = "";
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop(); // save the incomplete line back to the buffer
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith("data: ")) continue;
-      const jsonStr = trimmed.slice(6);
-      try {
-        const data = jsonStr ? JSON.parse(jsonStr) : {};
-        if (data.type === "delta") {
-          answer += data.text;
-          onChunk(answer);
-        } else if (data.type === "chunk") {
-          onChunk(data.text);
-        } else if (data.type === "metadata") {
-          onMetadata(data);
-        } else if (data.type === "status") {
-          if (onStatus) onStatus(data.message);
-        }
-      } catch (err) {
-        console.error("Stream parse error:", err);
-      }
-    }
-  }
+async function requestStream(method, path, body, onChunk, onMetadata, onStatus, signal) {
+  const res = await authenticated(method, path, body, false, signal);
+  return readChatStream(res.body, onChunk, onMetadata, onStatus);
 }
 
 // ── Session ID management (Principle 4) ──────────────────────────────────────
@@ -206,7 +152,7 @@ export const api = {
   deleteTask: (folderId, taskId)         => request("DELETE", `/folders/${folderId}/tasks/${taskId}`),
 
   // Chat
-  chat: (folderId, message, sessionId, onChunk, onMetadata, onStatus) =>
+  chat: (folderId, message, sessionId, onChunk, onMetadata, onStatus, signal) =>
     requestStream(
       "POST",
       `/folders/${folderId}/chat/`,
@@ -216,9 +162,9 @@ export const api = {
       },
       onChunk,
       onMetadata,
-      onStatus
+      onStatus, signal
     ),
-  globalChat: (message, sessionId, onChunk, onMetadata, onStatus) =>
+  globalChat: (message, sessionId, onChunk, onMetadata, onStatus, signal) =>
     requestStream(
       "POST",
       "/chat/global/",
@@ -228,7 +174,7 @@ export const api = {
       },
       onChunk,
       onMetadata,
-      onStatus
+      onStatus, signal
     ),
 
   getChatSession: async (folderId, sid) => {
@@ -256,7 +202,7 @@ export const api = {
   // Document generation
   documentExtension: (fmt) => ({ ppt: "pptx", spreadsheet: "xlsx" }[fmt] || fmt),
   downloadDocument: async (folderId, fmt = "docx", mode = "detailed") => {
-    const blob = await requestBlob(`/folders/${folderId}/generate-document/?fmt=${fmt}&mode=${encodeURIComponent(mode)}`, "POST");
+    const blob = await request("POST", `/folders/${folderId}/generate-document/?fmt=${fmt}&mode=${encodeURIComponent(mode)}`, null, false, true);
     return blob;
   },
 

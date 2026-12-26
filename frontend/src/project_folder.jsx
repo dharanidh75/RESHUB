@@ -1,12 +1,16 @@
 import CalendarPanel from "./CalendarPanel";
 import PlanPanel from "./PlanPanel";
-import HistoryList from "./HistoryList";
+import ConversationDrawer from "./ConversationDrawer";
+import { useConversation } from "./useConversation";
+import { useExport } from "./useExport";
+import DocumentPreview from "./DocumentPreview";
+
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion as Motion, AnimatePresence } from "framer-motion";
 import { api } from "./api";
-import { ConfirmBox } from "./App";
-import { v4 as uuidv4 } from "uuid";
+
+
 import ReactMarkdown from "react-markdown";
 import "./project_folder.css";
 import "./loading.css";
@@ -79,6 +83,10 @@ function fileBg() {
 /* ── ProjectFolder ────────────────────────────────────────────────────────── */
 function ProjectFolder() {
   const { folderId } = useParams();
+  return <Workspace key={folderId} folderId={folderId} />;
+}
+
+function Workspace({ folderId }) {
   const navigate = useNavigate();
 
   const [folder, setFolder] = useState(null);
@@ -87,7 +95,7 @@ function ProjectFolder() {
   const [toastEl, showToast] = useToast();
   const [profile, setProfile] = useState(null);
 
-  const [loadingStatus, setLoadingStatus] = useState("");
+
 
   const [loadingResources, setLoadingResources] = useState(true);
   const [loadingNotes, setLoadingNotes] = useState(true);
@@ -98,7 +106,7 @@ function ProjectFolder() {
   const [uploading, setUploading] = useState(false);
   const [deletingRes, setDeletingRes] = useState(null);
   const [loadingRes, setLoadingRes] = useState(null); // resource id currently loading
-  const [generatingDoc, setGeneratingDoc] = useState(false);
+
   const fileInputRef = useRef();
   const chatFileRef = useRef();
   const textareaRef = useRef(null);
@@ -123,9 +131,6 @@ function ProjectFolder() {
   const [messages, setMessages] = useState([{ role: "bot", text: "👋 Hello! Ask me to summarize this project, generate a document, add tasks, or ask anything about your resources." }]);
   const [query, setQuery] = useState("");
   const [planGoal, setPlanGoal] = useState(null);
-  const [chatLoading, setChatLoading] = useState(false);
-  const [sessionId, setSessionId] = useState(uuidv4());
-
   // Summary Dropdown State
   const [summaryMode, setSummaryMode] = useState("detailed");
   const [showSummaryDropdown, setShowSummaryDropdown] = useState(false);
@@ -141,25 +146,30 @@ function ProjectFolder() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [dropdownRef]);
-  const [showHistory, setShowHistory] = useState(false);
-  const [historyRevision, setHistoryRevision] = useState(0);
-  const [deletingSession, setDeletingSession] = useState(null);
+  const exporter = useExport(summaryMode, folder?.name);
+  const generatingDoc = exporter.busy;
+  const conversation = useConversation(folderId, setMessages);
+  const { chatLoading, setChatLoading, toggleHistory } = conversation;
   const chatEndRef = useRef();
 
+  const [loadError, setLoadError] = useState("");
+  const [attempt, retry] = useState(0);
   // Load everything in parallel on mount
   useEffect(() => {
     if (!folderId) return;
-    Promise.all([
-      api.getFolder(folderId),
-      api.getFolders(),
-    ]).then(([f, all]) => { setFolder(f); setAllFolders(all); }).catch(console.error);
-
-    api.getResources(folderId).then(setResources).catch(console.error).finally(() => setLoadingResources(false));
-    api.getNotes(folderId).then(setNotes).catch(console.error).finally(() => setLoadingNotes(false));
-    api.getTasks(folderId).then(setTasks).catch(console.error).finally(() => setLoadingTasks(false));
-    api.getProfile().then(setProfile).catch(() => { });
-
-  }, [folderId]);
+    let active = true;
+    const load = (promise, update, done) => promise
+      .then(value => { if (active) update(value); })
+      .catch(err => { if (active) setLoadError(err.message); })
+      .finally(() => { if (active) done?.(false); });
+    load(api.getFolder(folderId), setFolder);
+    load(api.getFolders(), setAllFolders);
+    load(api.getResources(folderId), setResources, setLoadingResources);
+    load(api.getNotes(folderId), setNotes, setLoadingNotes);
+    load(api.getTasks(folderId), setTasks, setLoadingTasks);
+    load(api.getProfile(), setProfile);
+    return () => { active = false; };
+  }, [folderId, attempt]);
 
   // Poll for resource indexing status
   useEffect(() => {
@@ -174,61 +184,8 @@ function ProjectFolder() {
   }, [resources, folderId]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    chatEndRef.current?.scrollIntoView({ behavior: "auto" });
   }, [messages]);
-
-  // Ctrl+B
-  useEffect(() => {
-    const h = (e) => { if (e.ctrlKey && e.key === "b") { e.preventDefault(); toggleHistory(); } };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [showHistory]);
-
-  const toggleHistory = () => {
-    setShowHistory((p) => !p);
-  };
-
-  const historyRequest = useRef(0);
-  useEffect(() => () => { historyRequest.current++; }, [folderId]);
-
-  const newConversation = () => {
-    if (chatLoading) return;
-    historyRequest.current++;
-    setSessionId(uuidv4());
-    setMessages([{ role: "bot", text: "👋 New conversation! How can I help with this project?" }]);
-    // Refresh history so the old convo appears
-    setHistoryRevision(n => n + 1);
-  };
-
-  const loadSession = async (s) => {
-    if (chatLoading) return;
-    const request = ++historyRequest.current;
-    try {
-      const messages = s.messages ?? await api.getChatSession(folderId, s.session_id);
-      if (request !== historyRequest.current) return;
-      setSessionId(s.session_id);
-      setMessages(messages.map(m => ({ role: m.role === "assistant" ? "bot" : m.role, text: m.text })));
-      setShowHistory(false);
-    } catch {
-      if (request === historyRequest.current) window.alert("Could not load conversation. Please retry.");
-    }
-  };
-
-  const deleteSession = async (e, sid) => {
-    e.stopPropagation();
-    if (chatLoading) return;
-    historyRequest.current++;
-    setDeletingSession(sid);
-    try {
-      await api.deleteFolderSession(folderId, sid);
-      setHistoryRevision(n => n + 1);
-      if (sid === sessionId) newConversation();
-    } catch {
-      window.alert("Could not delete conversation. Please retry.");
-    } finally {
-      setDeletingSession(null);
-    }
-  };
 
   /* ── Resource handlers ──────────────────────────────────────────────────── */
   const handleRetry = async (event, id) => {
@@ -333,22 +290,9 @@ function ProjectFolder() {
     }
   };
 
-  // Generate document and auto-download
-  const handleGenerateDoc = async (fmt) => {
+  const handleGenerateDoc = fmt => {
     setShowSummaryDropdown(false);
-    setGeneratingDoc(fmt);
-    try {
-      const blob = await api.downloadDocument(folderId, fmt, summaryMode);
-      const objUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = objUrl; a.download = `${folder?.name || "document"}.${api.documentExtension(fmt)}`; a.click();
-      setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
-      showToast(`✅ ${fmt.toUpperCase()} downloaded!`);
-    } catch (err) {
-      showToast(err.message, "error");
-    } finally {
-      setGeneratingDoc(false);
-    }
+    exporter.generate(folderId, fmt);
   };
 
   /* ── Note handlers ──────────────────────────────────────────────────────── */
@@ -446,19 +390,7 @@ function ProjectFolder() {
   };
 
   /* ── Chat ───────────────────────────────────────────────────────────────── */
-  const handleDocDownload = async (targetFolderId, fmt) => {
-    setMessages((p) => [...p, { role: "bot", text: `⏳ Generating ${fmt.toUpperCase()}...` }]);
-    try {
-      const blob = await api.downloadDocument(targetFolderId, fmt, summaryMode);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = `document.${api.documentExtension(fmt)}`; a.click();
-      URL.revokeObjectURL(url);
-      setMessages((p) => [...p.slice(0, -1), { role: "bot", text: `✅ ${fmt.toUpperCase()} downloaded!` }]);
-    } catch (err) {
-      setMessages((p) => [...p.slice(0, -1), { role: "bot", text: "❌ " + err.message }]);
-    }
-  };
+  const handleDocDownload = exporter.generate;
 
   const sendMessage = async () => {
     const text = query.trim();
@@ -474,15 +406,14 @@ function ProjectFolder() {
 
     setMessages((p) => [...p, { role: "user", text }]);
     setQuery("");
-    setLoadingStatus("");
-    historyRequest.current++;
-    setChatLoading(true);
+
+    conversation.begin();
 
     try {
       const navKw = ["open", "go to", "navigate to", "switch to", "take me to"];
       const msgLower = text.toLowerCase();
 
-      if (navKw.some((k) => msgLower.includes(k))) {
+      if (navKw.some(k => msgLower.startsWith(k + " "))) {
         const matched = allFolders.find(
           (f) => f.id !== parseInt(folderId) &&
             f.name.toLowerCase() === msgLower
@@ -494,72 +425,26 @@ function ProjectFolder() {
           setTimeout(() => navigate(`/project_folder/${matched.id}`), 700);
           setChatLoading(false);
           return;
-        } else if (navKw.some((k) => msgLower.includes(k))) {
+        } else if (navKw.some(k => msgLower.startsWith(k + " "))) {
           const otherFolders = allFolders.filter((f) => f.id !== parseInt(folderId));
           if (otherFolders.length > 0) {
             const list = otherFolders.map((f) => `• ${f.name}`).join("\n");
             const botMsg = { role: "bot", text: `❌ No folder found with that name. Your other projects:\n\n${list}` };
             setMessages((p) => [...p, botMsg]);
             setChatLoading(false);
-            setLoadingStatus("");
+        
             return;
           }
         }
       }
 
-      let started = false;
-      await api.chat(
-        folderId,
-        text,
-        sessionId,
-        (chunk) => {
-          if (!started) {
-            started = true;
-            setChatLoading(false);
-            setMessages((p) => [...p, { role: "bot", text: chunk }]);
-          } else {
-            setMessages((p) => {
-              const next = [...p];
-              const last = next[next.length - 1];
-              if (last && last.role === "bot") {
-                next[next.length - 1] = { ...last, text: chunk };
-              }
-              return next;
-            });
-          }
-        },
-        (res) => {
-          if (res.intent !== "error" && res.saved === false) window.alert("Reply received, but chat history was not saved.");
-          setChatLoading(false);
-          setLoadingStatus("");
-          setMessages((p) => {
-            const next = [...p];
-            const last = next[next.length - 1];
-            if (last && last.role === "bot") {
-              next[next.length - 1] = { ...last, text: res.answer, showCopy: true };
-              const updatedLast = next[next.length - 1];
-              if (res.intent === "document_agent" && res.doc_pending) {
-                updatedLast.isDocConfirm = true;
-                updatedLast.folderId = res.folder_id || parseInt(folderId);
-                updatedLast.fmt = res.fmt;
-              }
-            }
-            return next;
-          });
-
+      await conversation.stream(text, res => {
           if (res.summary_saved || ["notes_agent", "workspace_batch"].includes(res.intent)) {
             api.getNotes(folderId).then(setNotes).catch(console.error);
           }
           if (["task_agent", "workspace_batch"].includes(res.intent)) api.getTasks(folderId).then(setTasks).catch(console.error);
 
-          // Refetch history to update the sidebar with the new session_title
-          setHistoryRevision(n => n + 1);
-        },
-        (statusMsg) => {
-          setLoadingStatus(statusMsg);
-        }
-      );
-
+      });
     } catch (err) {
       setMessages((p) => [...p, { role: "bot", text: "⚠️ " + err.message }]);
       setChatLoading(false);
@@ -569,6 +454,7 @@ function ProjectFolder() {
   return (
     <div className="app">
       {toastEl}
+      <DocumentPreview exporter={exporter} />
 
       {/* ── NAV ─────────────────────────────────────────────────────────── */}
       <div className="nav">
@@ -610,6 +496,10 @@ function ProjectFolder() {
 
         {/* ── LEFT PANEL ──────────────────────────────────────────────────── */}
         <div className="folders">
+          {loadError && <p role="alert" className="rh-error">{loadError} <button onClick={() => {
+            setLoadError(""); setLoadingResources(true); setLoadingNotes(true); setLoadingTasks(true);
+            retry(n => n + 1);
+          }}>Retry</button></p>}
           <div className="tabs">
             {["resources", "notes", "todo"].map((tab) => (
               <button
@@ -642,7 +532,7 @@ function ProjectFolder() {
                         className="modern-pill-btn summary-btn circular"
                         onClick={() => setShowSummaryDropdown(!showSummaryDropdown)}
                         disabled={!!generatingDoc}
-                        title="Generate Project Summary"
+                        aria-label="Generate project document" aria-expanded={showSummaryDropdown} title="Generate Project Summary"
                       >
                         {generatingDoc ? <span className="btn-spinner" /> : (
                           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -916,7 +806,7 @@ function ProjectFolder() {
               <button
                 className="chatbot-icon-btn"
                 onClick={toggleHistory}
-                title="Toggle History Sidebar"
+                aria-label="Chat history" aria-expanded={conversation.showHistory}
                 style={{ fontSize: "20px", marginRight: "5px" }}
               >
                 ☰
@@ -931,21 +821,11 @@ function ProjectFolder() {
           <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
 
             {/* History sidebar */}
-            {showHistory && (
-              <div className="history-sidebar">
-                <button className="history-new-btn" onClick={newConversation}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
-                  New Chat
-                </button>
-                <HistoryList folderId={folderId} active={sessionId} deleting={deletingSession}
-                  revision={historyRevision} onLoad={loadSession} onDelete={deleteSession} />
-              </div>
-            )}
-
-            <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+            <ConversationDrawer conversation={conversation} />
+          <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
 
               {/* Messages */}
-              <div className="chat-messages">
+              <div className="chat-messages" role="log" aria-label="Conversation" aria-busy={chatLoading}>
                 <AnimatePresence>
                   {messages.map((m, i) => (
                     <Motion.div
@@ -981,15 +861,10 @@ function ProjectFolder() {
                     </Motion.div>
                   ))}
                 </AnimatePresence>
-                {chatLoading && (
-                  <div className="chat-bubble bot">
-                    <div className="bubble-text" style={{ fontSize: '13px', color: '#555', fontStyle: 'italic', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span className="btn-spinner btn-spinner--dark" style={{ width: 14, height: 14, borderTopColor: '#555' }} />
-                      {loadingStatus || "Thinking..."}
-                    </div>
-                  </div>
-                )}
-                <div ref={chatEndRef} />
+                {conversation.status && <p className="rh-status" role="status">{conversation.status}</p>}
+            {conversation.error && <p className="rh-error" role="alert">{conversation.error}</p>}
+
+            <div ref={chatEndRef} />
               </div>
 
               {/* ── Chat Input ─────────────────────────────────────────────── */}
@@ -1002,7 +877,7 @@ function ProjectFolder() {
               }} />}
             <div className="chat_input_wrapper">
                 <textarea
-                  ref={textareaRef}
+                  ref={textareaRef} aria-label="Message ResHub"
                   className="query_box"
                   placeholder="Open a folder, add tasks, generate documents..."
                   value={query}
@@ -1033,7 +908,7 @@ function ProjectFolder() {
                     onChange={handleUpload}
                   />
                   <button
-                    className="send_btnf"
+                    className="send_btnf" aria-label="Send message"
                     onClick={sendMessage}
                     disabled={chatLoading || !query.trim()}
                   >
