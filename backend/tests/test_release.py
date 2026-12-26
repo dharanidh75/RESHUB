@@ -75,3 +75,21 @@ class IntegrationTests(TestCase):
             pass
         with patch.object(auth, "delete_user", side_effect=auth.UserNotFoundError("already removed")):
             delete_identity("test-account")
+
+    def test_chroma_fastembed_array_contract(self):
+        import chromadb
+        import numpy as np
+        from rag import chroma_store as store
+        client = chromadb.EphemeralClient(settings=chromadb.Settings(anonymized_telemetry=False))
+        folder_id = uuid4().int
+        self.addCleanup(delete_collection, client, f"folder_{folder_id}")
+        store.get_embedding_fn.cache_clear()
+        self.addCleanup(store.get_embedding_fn.cache_clear)
+        with patch("fastembed.TextEmbedding") as model, patch.object(store, "_get_client", return_value=client):
+            model.return_value.embed.side_effect = lambda texts: [
+                np.array([1., 0.], dtype=np.float32) for _ in texts]
+            store.add_documents(folder_id, ["sample query"], [dict(resource_id=2, source="test", chunk=0)],
+                                ["r2_c0"])
+            results = store.query_documents(folder_id, "synonym", resource_ids=[2])
+            self.assertEqual(results, ["[test, chunk 1] sample query"])
+            self.assertEqual(model.return_value.embed.call_count, 2)

@@ -13,8 +13,8 @@ def get_embedding_fn():
             self.model = TextEmbedding(model_name=model_name)
 
         def __call__(self, input: Documents) -> Embeddings:
-            embeddings = list(self.model.embed(input))
-            return [list(e) for e in embeddings]
+            # Preserve the float32 arrays expected by Chroma.
+            return list(self.model.embed(input))
 
     return FastEmbedFunction()
 
@@ -44,15 +44,9 @@ def _collection_name(folder_id: int) -> str:
 
 
 def get_collection(folder_id: int):
-    name = _collection_name(folder_id)
-    try:
-        return _get_client().get_or_create_collection(
-            name=name,
-            embedding_function=get_embedding_fn(),
-        )
-    except Exception as e:
-        logging.warning("chroma_embedding_fallback error=%s", type(e).__name__)
-        return _get_client().get_or_create_collection(name=name)
+    # Never silently switch to a different embedding space after a provider failure.
+    return _get_client().get_or_create_collection(
+        name=_collection_name(folder_id), embedding_function=get_embedding_fn())
 
 
 def add_documents(folder_id: int, docs: list[str], metadatas: list[dict], ids: list[str]):
