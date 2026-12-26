@@ -28,7 +28,8 @@ async def events(engine, runner, user, folder_id, body, schedule):
     try:
         result = await asyncio.to_thread(prepare)
         intent = result["intent"]
-        sources = len(result.get("context_docs", []))
+        chunk_ids = [p.key for p in result.get("context_docs", [])]
+        sources = len(chunk_ids)
         async for token in result["stream"]:
             if token:
                 parts.append(token)
@@ -44,7 +45,7 @@ async def events(engine, runner, user, folder_id, body, schedule):
     if intent != "error":
         try:
             batch = await asyncio.to_thread(persist, engine, user["id"], folder_id, sid,
-                                            body.message, answer, intent, sources)
+                                            body.message, answer, intent, sources, chunk_ids or None)
             saved = True
             if batch and result.get("distill"):
                 schedule(summarize, engine, result["distill"], *batch)

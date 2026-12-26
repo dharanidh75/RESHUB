@@ -13,14 +13,14 @@ def conversation(db, user_id, folder_id, session_id, lock=False):
     return db.scalar(stmt.with_for_update().execution_options(populate_existing=True) if lock else stmt)
 
 
-def append_turn(db, user_id, folder_id, session_id, question, answer, intent, sources):
+def append_turn(db, user_id, folder_id, session_id, question, answer, intent, sources, chunk_ids=None):
     keys = dict(user_id=user_id, folder_id=folder_id, session_id=session_id)
     insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
     db.execute(insert(Chat).values(**keys, title=" ".join(question.split())[:60],
                                    first_id=0, last_id=0, turns=0, checkpoint=0).on_conflict_do_nothing())
     chat = conversation(db, user_id, folder_id, session_id, lock=True)
     first = Message(**keys, role="user", text=question, sources=0, intent=intent)
-    last = Message(**keys, role="assistant", text=answer, sources=sources, intent=intent)
+    last = Message(**keys, role="assistant", text=answer, sources=sources, intent=intent, source_chunk_ids=chunk_ids)
     db.add_all([first, last])
     db.flush()
     chat.first_id = chat.first_id or first.id

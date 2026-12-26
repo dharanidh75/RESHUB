@@ -1,6 +1,6 @@
 """Provider adapters. Import and open clients only for operations that need them."""
 
-from settings import GROQ_KEY, MODEL
+from settings import GROQ_KEY, MODEL, RAG_TOP_K
 
 
 
@@ -23,8 +23,8 @@ class AssistantProviders:
         return collection_for(folder_id)
 
     def retrieve(self, folder_id, message, ids):
-        from rag.chroma_store import query_documents
-        return query_documents(folder_id, message, 5, resource_ids=ids)
+        from rag.chroma_store import query_passages
+        return query_passages(folder_id, message, RAG_TOP_K, resource_ids=ids)
 
     def search(self, query):
         from duckduckgo_search import DDGS

@@ -70,14 +70,18 @@ def add_documents(folder_id: int, docs: list[str], metadatas: list[dict], ids: l
     logging.info("chunks_upserted count=%d", len(docs))
 
 
-def query_documents(folder_id: int, query: str, n_results: int = 5, *, resource_ids) -> list[str]:
+def query_passages(folder_id: int, query: str, n_results: int = 5, *, resource_ids):
     if not resource_ids:
         return []
     from rag.evidence import active_filter
-    from rag.retrieval import retrieve
+    from rag.retrieval import retrieve_passages
     try:
-        return retrieve(get_collection(folder_id), lambda texts: get_embedding_fn()(texts),
+        return retrieve_passages(get_collection(folder_id), lambda texts: get_embedding_fn()(texts),
                         query, n_results, where=active_filter(resource_ids))
     except Exception as exc:
         logging.error("retrieval_failed error=%s", type(exc).__name__)
         return []
+
+def query_documents(folder_id: int, query: str, n_results: int = 5, *, resource_ids) -> list[str]:
+    return [f"{p.label} {p.text}" for p in query_passages(
+        folder_id, query, n_results, resource_ids=resource_ids)]

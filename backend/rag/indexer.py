@@ -1,17 +1,20 @@
 import os
-# pyrefly: ignore [missing-import]
+from settings import RAG_CHUNK_SIZE, RAG_OVERLAP
 from rag.chroma_store import add_documents
 
 
-def _chunk_text(text: str, chunk_size: int = 500, overlap: int = 50) -> list[str]:
+def _chunk_text(text: str, chunk_size: int = RAG_CHUNK_SIZE, overlap: int = RAG_OVERLAP) -> list[str]:
     """Split text into overlapping chunks."""
+    if not 0 <= overlap < chunk_size:
+        raise ValueError("Overlap must be smaller than chunk size")
     chunks = []
     start = 0
     while start < len(text):
         end = min(start + chunk_size, len(text))
         if end < len(text):
-            split = max(text.rfind(mark, start + chunk_size // 2, end)
-                        for mark in ("\n", ". ", " "))
+            left = start + max(overlap + 1, chunk_size // 2)
+            split = next((pos for mark in ("\n\n", "\n", ". ", " ")
+                          if (pos := text.rfind(mark, left, end)) >= 0), -1)
             if split > start + overlap:
                 end = split + 1
         chunks.append(text[start:end].strip())

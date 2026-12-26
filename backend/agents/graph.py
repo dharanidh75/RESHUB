@@ -11,6 +11,7 @@ from typing import Optional
 from typing_extensions import TypedDict
 from settings import MODEL
 from providers import AssistantProviders
+from rag.grounding import answer_question
 from history_service import memory as retrieve_memory
 from resource_service import project_headers, project_evidence
 from langgraph.graph import END, START, StateGraph
@@ -241,15 +242,20 @@ def run_graph(
             "agent_result": None
         }
 
-    if intent == "rag" and folder_id is not None:
-        docs = project_evidence(db, user_id, folder_id, user_message, providers.retrieve)
-        final["context_docs"] = docs
-        rag_context = "\n\n".join(docs) or "No matching project evidence available."
-    if intent in ("general", "rag"):
+    if intent == "rag":
+        if folder_id is None:
+            final["final_answer"] = "Open a project folder to ask about its files."
+        else:
+            docs = project_evidence(db, user_id, folder_id, user_message, providers.retrieve)
+            if docs:
+                memory_context = retrieve_memory(db, user_id, folder_id, session_id)
+            final["final_answer"], final["context_docs"] = answer_question(
+                providers.complete, history, memory_context, docs)
+    elif intent == "general":
         memory_context = retrieve_memory(db, user_id, folder_id, session_id)
 
     async def stream_generator():
-        if intent in ("rag", "general") and not final.get("agent_result"):
+        if intent == "general" and not final.get("agent_result"):
             from agents.prompts import CHAT_SYSTEM_PROMPT_TEMPLATE
             build = [{"role": "system", "content": CHAT_SYSTEM_PROMPT_TEMPLATE.format(USER_ID=username)}]
             if memory_context or rag_context:

@@ -31,6 +31,12 @@ class RoutingTests(TestCase):
             self.assertEqual(self.classify('{"intent":"' + intent + '"}')["intent"], intent)
         self.assertEqual(self.classify("invalid")["intent"], "rag")
 
+    def test_strict_route_and_limits(self):
+        for content in ('{"intent":"search","extra":"ignored"}', '{"intent":42}', '[]'):
+            self.assertEqual(self.classify(content)["intent"], "rag")
+        self.assertEqual(self.classify(calls=[Obj(function=Obj(
+            name="create_folder", arguments='{"folder_name":"' + 'x'*201 + '"}'))])["intent"], "pending")
+
     def test_arguments(self):
         def call(args):
             return Obj(function=Obj(name="create_todo", arguments=args))

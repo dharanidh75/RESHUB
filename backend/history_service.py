@@ -56,10 +56,10 @@ def memory(db, *keys, required=False):
     return (chat.summary or "") if chat else ""
 
 
-def save_turn(db, user_id, folder_id, session_id, question, answer, intent, sources):
+def save_turn(db, user_id, folder_id, session_id, question, answer, intent, sources, chunk_ids=None):
     keys = (user_id, folder_id, session_id)
     with transaction(db):
-        chat = repo.append_turn(db, *keys, question, answer, intent, sources)
+        chat = repo.append_turn(db, *keys, question, answer, intent, sources, chunk_ids)
         if chat.turns - chat.checkpoint < 5:
             return None
         now = datetime.now(timezone.utc).replace(tzinfo=None)
