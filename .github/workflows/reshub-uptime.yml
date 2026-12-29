@@ -1,0 +1,20 @@
+name: ResHub uptime
+on:
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify Render backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 75 \
+            --retry 1 --retry-delay 5 https://reshub.onrender.com/ping |
+            python3 -c 'import json, sys; sys.exit(json.load(sys.stdin).get("status") != "alive")'
